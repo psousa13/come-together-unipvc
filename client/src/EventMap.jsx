@@ -1,0 +1,188 @@
+import { useEffect, useRef, useState } from 'react';
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
+import EventRow from './EventRow.jsx';
+import Icon from './Icon.jsx';
+import { CAMPUS, TILES, TILES_ATTRIBUTION, campusOf, originOf, placeOf } from './campus.js';
+
+const PIN = {
+  official: { bg: '#011228', fg: '#e2a923', label: 'Oficial' },
+  member: { bg: '#5f80ba', fg: '#ffffff', label: 'Membro' },
+  community: { bg: '#e2a923', fg: '#011228', label: 'Comunidade' },
+};
+
+const SVG = 'width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"';
+const GLYPH = {
+  lock: `<svg ${SVG}><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>`,
+  official: `<svg ${SVG}><path d="M3 10l9-6 9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/></svg>`,
+  member: `<svg ${SVG}><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>`,
+  community: `<svg ${SVG}><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>`,
+};
+
+const ALL = 'Todas';
+const ZOOM_CAMPUS = 16;
+
+function pinIcon(e, active) {
+  const o = originOf(e);
+  const { bg, fg } = PIN[o];
+  const inner = e.isPrivate ? GLYPH.lock : GLYPH[o];
+  return L.divIcon({
+    className: '',
+    iconSize: [38, 38],
+    iconAnchor: [19, 38],
+    html: `<div style="width:38px;height:38px;border-radius:50% 50% 50% 0;transform:rotate(-45deg) scale(${active ? 1.2 : 1});background:${bg};border:2px solid #fff;box-shadow:0 6px 14px rgba(1,18,40,.35);display:flex;align-items:center;justify-content:center;${active ? 'outline:4px solid rgba(95,128,186,.4);' : ''}"><span style="transform:rotate(45deg);color:${fg};display:flex">${inner}</span></div>`,
+  });
+}
+
+function spread(events) {
+  const seen = {};
+  const out = {};
+  events.forEach((e) => {
+    const p = placeOf(e);
+    if (!p) return;
+    const k = `${p[0].toFixed(5)},${p[1].toFixed(5)}`;
+    const n = (seen[k] = (seen[k] ?? -1) + 1);
+    const a = n * 2.4;
+    const r = n ? 0.00012 * Math.sqrt(n) : 0;
+    out[e.id] = [p[0] + Math.sin(a) * r, p[1] + Math.cos(a) * r * 1.35];
+  });
+  return out;
+}
+
+function stopTouch(el) {
+  const stop = (ev) => ev.stopPropagation();
+  ['touchstart', 'touchmove', 'pointerdown', 'pointermove'].forEach((t) => el.addEventListener(t, stop, { passive: true }));
+}
+
+export default function EventMap({ events, home, onOpen }) {
+  const el = useRef(null);
+  const map = useRef(null);
+  const markers = useRef({});
+  const [sel, setSel] = useState(null);
+  const [focus, setFocus] = useState(CAMPUS[home] ? home : 'ESTG');
+  const [start] = useState(() => campusOf(home));
+  const cur = events.find((e) => e.id === sel) || null;
+
+  useEffect(() => {
+    const m = L.map(el.current, { zoomControl: false, scrollWheelZoom: false });
+    L.tileLayer(TILES, { maxZoom: 19, attribution: TILES_ATTRIBUTION }).addTo(m);
+    m.setView([start.lat, start.lng], ZOOM_CAMPUS, { animate: false });
+    m.on('click', () => setSel(null));
+    stopTouch(el.current);
+    const ro = new ResizeObserver(() => m.invalidateSize());
+    ro.observe(el.current);
+    map.current = m;
+    return () => {
+      ro.disconnect();
+      m.remove();
+      map.current = null;
+      markers.current = {};
+    };
+  }, [start]);
+
+  useEffect(() => {
+    const m = map.current;
+    if (!m) return;
+    Object.values(markers.current).forEach((x) => x.remove());
+    markers.current = {};
+    const pos = spread(events);
+    events.forEach((e) => {
+      if (!pos[e.id]) return;
+      markers.current[e.id] = L.marker(pos[e.id], { icon: pinIcon(e, false), keyboard: true, title: e.title })
+        .on('click', (ev) => {
+          L.DomEvent.stopPropagation(ev);
+          setSel(e.id);
+        })
+        .addTo(m);
+    });
+  }, [events]);
+
+  useEffect(() => {
+    events.forEach((e) => {
+      const mk = markers.current[e.id];
+      if (!mk) return;
+      const on = e.id === sel;
+      mk.setIcon(pinIcon(e, on));
+      mk.setZIndexOffset(on ? 1000 : 0);
+    });
+  }, [sel, events]);
+
+  function centre(k) {
+    setFocus(k);
+    const m = map.current;
+    if (!m) return;
+    if (k === ALL) {
+      const b = L.latLngBounds(Object.values(CAMPUS).map((c) => [c.lat, c.lng]));
+      m.flyToBounds(b, { padding: [30, 30], duration: 0.8 });
+    } else {
+      const c = CAMPUS[k];
+      m.flyTo([c.lat, c.lng], ZOOM_CAMPUS, { duration: 0.8 });
+    }
+  }
+
+  const zoomBtn = 'hit grid h-10 w-10 place-items-center rounded-full bg-paper text-navy shadow-md';
+  const info = focus !== ALL ? CAMPUS[focus] : null;
+
+  return (
+    <div className="space-y-2.5">
+      <div className="no-scrollbar -mx-5 flex gap-2 overflow-x-auto px-5 lg:mx-0 lg:px-0" role="group" aria-label="Centrar o mapa numa escola">
+        {[ALL, ...Object.keys(CAMPUS)].map((k) => (
+          <button
+            key={k}
+            type="button"
+            aria-pressed={focus === k}
+            onClick={() => centre(k)}
+            className={`hit flex shrink-0 items-center gap-1 rounded-full px-3.5 py-1.5 text-xs font-bold ${
+              focus === k ? 'bg-navy text-paper' : 'border border-line text-navy'
+            }`}
+          >
+            <Icon name="pin" size={12} /> {k}
+          </button>
+        ))}
+      </div>
+      {info && (
+        <p className="m-0 px-1 text-xs text-navy-soft" aria-live="polite">
+          <b className="text-navy">{info.name}</b> · {info.town}
+        </p>
+      )}
+      <div
+        className="relative isolate overflow-hidden rounded-3xl border-2 border-navy bg-sand-deep shadow-[0_8px_24px_-12px_rgba(1,18,40,0.5)]"
+        style={{ height: 'clamp(280px, 52svh, 460px)' }}
+      >
+        <div ref={el} className="absolute inset-0 z-0" role="application" aria-label="Mapa dos eventos. Arrasta para explorar." />
+        <div className="absolute bottom-3 right-3 z-[500] flex flex-col gap-2">
+          <button type="button" aria-label="Aproximar" onClick={() => map.current?.zoomIn()} className={zoomBtn}>
+            <Icon name="plus" size={18} />
+          </button>
+          <button type="button" aria-label="Afastar" onClick={() => map.current?.zoomOut()} className={zoomBtn}>
+            <Icon name="minus" size={18} />
+          </button>
+        </div>
+        {events.length === 0 && (
+          <p className="pointer-events-none absolute inset-x-6 top-1/2 z-[500] m-0 -translate-y-1/2 rounded-2xl bg-paper/95 p-3 text-center text-sm font-semibold">
+            Nenhum evento com estes filtros.
+          </p>
+        )}
+      </div>
+      <div className="flex flex-wrap gap-x-3.5 gap-y-1 px-1 text-[10px] font-bold uppercase tracking-wider text-navy-soft" aria-label="Legenda">
+        {Object.entries(PIN).map(([k, p]) => (
+          <span key={k} className="flex items-center gap-1.5">
+            <i className="h-2.5 w-2.5 rounded-full" style={{ background: p.bg }} /> {p.label}
+          </span>
+        ))}
+        <span className="flex items-center gap-1.5">
+          <Icon name="lock" size={11} /> Só membros
+        </span>
+      </div>
+      <div className="min-h-[124px]">
+        {cur ? (
+          <EventRow e={cur} onOpen={onOpen} />
+        ) : (
+          <p className="m-0 flex min-h-[124px] items-center justify-center rounded-3xl border border-dashed border-navy/25 px-6 text-center text-sm text-navy-soft">
+            Toca num pin para veres o evento aqui.
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}

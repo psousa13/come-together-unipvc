@@ -71,8 +71,9 @@ Desta forma, a aplicação procura combinar uma identidade visual contemporânea
 8. Estados vazio, erro e carregamento nos ecrãs de eventos, notificações, perfil e comunidades.
 9. Comunidades (RF27, RF28): criar comunidade (nome único de 3 a 40 caracteres, descrição até 80, pública ou privada), pesquisar, filtrar por «As minhas», entrar numa pública ou pedir para entrar numa privada, cancelar o pedido e sair. Quem cria fica administrador da comunidade e pode editar o nome, a descrição e a privacidade, aceitar ou recusar pedidos, promover e despromover administradores e remover membros. Numa comunidade privada, só os membros veem a lista de membros.
 10. Eventos de comunidade (RF11) e seguir comunidades (RF07): os administradores de uma comunidade podem criar eventos em nome dela, abertos a todos ou só para membros. A página da comunidade mostra os próximos eventos e tem o botão Seguir para quem não é membro, com o número de seguidores. Nas listas e na página do evento aparece o nome da comunidade.
+11. Mapa por campus (RF24): no separador Eventos, o botão Lista / Mapa mostra os eventos num mapa real (OpenStreetMap), centrado na escola do utilizador, com botões para cada uma das 6 escolas e para ver todas. A cor do pin indica a origem (oficial, membro ou comunidade) e o cadeado indica os eventos só para membros. Ao criar um evento pode marcar-se o local exato no mapa; sem marcação, o evento aparece no campus da sua escola. O mapa respeita os filtros da lista.
 
-Em desenvolvimento: mapa por campus, feed e avaliações. Ver a tabela de requisitos mais abaixo.
+Em desenvolvimento: feed e avaliações. Ver a tabela de requisitos mais abaixo.
 
 ## Stack
 
@@ -84,7 +85,7 @@ Em desenvolvimento: mapa por campus, feed e avaliações. Ver a tabela de requis
 | Autenticação | Código de 6 dígitos por email (guardado com hash, expira em 10 minutos) e JWT |
 | Email | Brevo (API HTTPS, plano gratuito) |
 | Tempo real | Socket.IO |
-| Mapa (previsto) | Leaflet e OpenStreetMap |
+| Mapa | Leaflet e OpenStreetMap |
 | Deploy | Render (API) e Vercel (cliente) |
 
 Restrição do grupo: tudo gratuito. Por isso os avatares ficam guardados no MongoDB, porque o disco do Render é efémero.
@@ -95,6 +96,7 @@ Restrição do grupo: tudo gratuito. Por isso os avatares ficam guardados no Mon
   /src    App.jsx (shell e navegação), Access.jsx (splash, login, código, setup),
           Events.jsx, EventPage.jsx, CreateEvent.jsx, Notifications.jsx, Notice.jsx,
           Communities.jsx, CommunityPage.jsx, CreateCommunity.jsx, CommunityBadge.jsx, communities.js,
+          EventMap.jsx, LocationPicker.jsx, campus.js (coordenadas das 6 escolas),
           Settings.jsx, NotificationSettings.jsx,
           Profile.jsx, ProfileForm.jsx, UserSearch.jsx, Admin.jsx, ReportButton.jsx, AuthProvider.jsx, api.js, socket.js,
           useNotifications.js, schools.js, ...
@@ -278,7 +280,7 @@ Depois abre-se o PR no GitHub e faz-se o merge. Antes do PR, `npm run build` na 
 | RF14 | Página do evento | Feito (testado em local) |
 | RF19 | Feed de seguidos e comunidades | Por fazer |
 | RF20 | Avaliar evento de 1 a 5 estrelas | Por fazer |
-| RF24 | Mapa centrado na escola | Por fazer |
+| RF24 | Mapa centrado na escola | Feito (testado em local) |
 | RF27 | Criar comunidade | Feito (testado em local) |
 | RF28 | Comunidades públicas e privadas | Feito (testado em local) |
 | RF32 | Notificação em tempo real do «Eu vou» | Feito (testado em local) |
@@ -300,12 +302,14 @@ Depois abre-se o PR no GitHub e faz-se o merge. Antes do PR, `npm run build` na 
 10. Os pedidos para entrar numa comunidade privada não geram notificação: os administradores só os veem quando abrem a página da comunidade.
 11. Um evento de comunidade só pode ser cancelado e gerido (fotos) por quem o criou ou pela administração, e não pelos outros administradores da comunidade.
 12. Quem sai de uma comunidade deixa de ver os eventos privados dela, exceto aqueles em que já marcou «Eu vou».
+13. O mapa usa os mosaicos públicos do OpenStreetMap, que dependem da rede e têm uma política de uso justo (adequada a um projeto académico, não a muito tráfego).
+14. As coordenadas das escolas foram tiradas à mão do Google Maps e ficam em `client/src/campus.js`. Os eventos sem local marcado aparecem todos no ponto da escola (ligeiramente afastados para se poderem tocar).
 
 ## Uso de IA
 
 O uso de IA neste projeto está registado de forma transparente.
 
-1. **Claude (Anthropic):** Utilizado como ferramenta de apoio ao desenvolvimento, auxiliando na escrita, revisão e organização do código, incluindo os eventos, as notificações em tempo real, os lembretes, as denúncias, o redesenho dos perfis, as comunidades (modelo, API e ecrãs), os eventos de comunidade, seguir comunidades e este documento.
+1. **Claude (Anthropic):** Utilizado como ferramenta de apoio ao desenvolvimento, auxiliando na escrita, revisão e organização do código, incluindo os eventos, as notificações em tempo real, os lembretes, as denúncias, o redesenho dos perfis, as comunidades (modelo, API e ecrãs), os eventos de comunidade, seguir comunidades, o mapa e este documento.
 
 2. **Figma Make:** Utilizado para criar o protótipo visual da aplicação, desenvolvido separadamente do repositório do projeto.
 
