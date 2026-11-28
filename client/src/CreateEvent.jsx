@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import PhotoPicker from './PhotoPicker.jsx';
+import LocationPicker from './LocationPicker.jsx';
+import Icon from './Icon.jsx';
 import { api } from './api.js';
 import { useAuth } from './useAuth.js';
 import Dropdown from './Dropdown.jsx';
@@ -42,6 +44,8 @@ export default function CreateEvent({ onDone, community = '' }) {
   });
   const [owner, setOwner] = useState(community);
   const [isPrivate, setIsPrivate] = useState(false);
+  const [point, setPoint] = useState(null);
+  const [picking, setPicking] = useState(false);
   const [mine, setMine] = useState([]);
   const [photos, setPhotos] = useState([]);
   const [coverKey, setCoverKey] = useState(null);
@@ -97,7 +101,7 @@ export default function CreateEvent({ onDone, community = '' }) {
       startsAt: toISO(f.date, f.start),
       endsAt: toISO(f.date, f.end),
       school: f.school,
-      location: { name: f.location.trim() },
+      location: point ? { name: f.location.trim(), lat: point.lat, lng: point.lng } : { name: f.location.trim() },
     };
     if (f.description.trim()) body.description = f.description.trim();
     if (f.ticketUrl.trim()) body.ticketUrl = f.ticketUrl.trim();
@@ -227,6 +231,20 @@ export default function CreateEvent({ onDone, community = '' }) {
           placeholder="Ex.: Auditório da ESTG"
           className={field}
         />
+        {picking ? (
+          <LocationPicker school={f.school} value={point} onChange={setPoint} />
+        ) : (
+          <button
+            type="button"
+            onClick={() => setPicking(true)}
+            className="hit flex items-center gap-1.5 px-1 pt-1 text-xs font-bold text-coral-deep"
+          >
+            <Icon name="map" size={14} /> Marcar no mapa (opcional)
+          </button>
+        )}
+        {!picking && !point && (
+          <p className="m-0 px-1 text-xs text-navy-soft">Sem marcação, o evento aparece no mapa no campus da escola.</p>
+        )}
       </div>
       <div className="grid grid-cols-2 gap-3 [&>:first-child]:col-span-2">
         <div className="space-y-1.5">

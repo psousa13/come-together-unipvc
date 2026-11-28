@@ -6,6 +6,7 @@ import Icon from './Icon.jsx';
 import Notice from './Notice.jsx';
 import { SCHOOLS } from './schools.js';
 import EventRow from './EventRow.jsx';
+import EventMap from './EventMap.jsx';
 import { onEventChange } from './eventsBus.js';
 import { field } from './ui.js';
 
@@ -48,8 +49,14 @@ function purge(id) {
   cache.forEach((list, k) => cache.set(k, list.filter((x) => x.id !== id)));
 }
 
+const MODES = [
+  ['list', 'Lista'],
+  ['map', 'Mapa'],
+];
+
 export default function Events({ onOpen, reload }) {
-  const { getToken } = useAuth();
+  const { user, getToken } = useAuth();
+  const [mode, setMode] = useState('list');
   const [token] = useState(getToken);
   const [view, setView] = useState('next');
   const [school, setSchool] = useState('');
@@ -175,6 +182,21 @@ export default function Events({ onOpen, reload }) {
           />
         </div>
       </div>
+      <div className="grid grid-cols-2 gap-1 rounded-full bg-paper p-1 shadow-sm" role="group" aria-label="Ver em lista ou no mapa">
+        {MODES.map(([k, name]) => (
+          <button
+            key={k}
+            type="button"
+            aria-pressed={mode === k}
+            onClick={() => setMode(k)}
+            className={`flex h-10 items-center justify-center gap-1.5 rounded-full text-sm font-bold ${
+              mode === k ? 'bg-navy text-paper' : 'text-navy'
+            }`}
+          >
+            <Icon name={k} size={16} /> {name}
+          </button>
+        ))}
+      </div>
       <div className="no-scrollbar -mx-5 flex gap-2 overflow-x-auto px-5 py-1 lg:mx-0 lg:px-0">
         {VIEWS.map(([k, name]) => (
           <button
@@ -210,7 +232,8 @@ export default function Events({ onOpen, reload }) {
           onAction={tryAgain}
         />
       )}
-      {!loading && !error && events.length === 0 && (
+      {mode === 'map' && !loading && !error && <EventMap events={events} home={user.school} onOpen={onOpen} />}
+      {mode === 'list' && !loading && !error && events.length === 0 && (
         <Notice
           icon="cal"
           title={filtered ? 'Nada encontrado' : 'Ainda sem eventos'}
@@ -224,7 +247,8 @@ export default function Events({ onOpen, reload }) {
         />
       )}
       <ul className="m-0 list-none p-0">
-        {!loading &&
+        {mode === 'list' &&
+          !loading &&
           events.map((e) => (
             <li
               key={e.id}
