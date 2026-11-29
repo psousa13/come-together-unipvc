@@ -1,6 +1,5 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import PhotoPicker from './PhotoPicker.jsx';
-import LocationPicker from './LocationPicker.jsx';
 import Icon from './Icon.jsx';
 import { api } from './api.js';
 import { useAuth } from './useAuth.js';
@@ -9,6 +8,8 @@ import { SCHOOLS } from './schools.js';
 import { isPast, toISO } from './format.js';
 import { field, label, primary } from './ui.js';
 import { emitEventChange } from './eventsBus.js';
+
+const LocationPicker = lazy(() => import('./LocationPicker.jsx'));
 
 const SCHOOL_OPTIONS = SCHOOLS.map((s) => ({ value: s, label: s }));
 
@@ -232,7 +233,9 @@ export default function CreateEvent({ onDone, community = '' }) {
           className={field}
         />
         {picking ? (
-          <LocationPicker school={f.school} value={point} onChange={setPoint} />
+          <Suspense fallback={<div className="skeleton h-56 w-full rounded-2xl" aria-busy="true" />}>
+            <LocationPicker school={f.school} value={point} onChange={setPoint} />
+          </Suspense>
         ) : (
           <button
             type="button"

@@ -8,6 +8,7 @@ import CommunityBadge from './CommunityBadge.jsx';
 import ReportButton from './ReportButton.jsx';
 import PhotoGallery from './PhotoGallery.jsx';
 import PhotoManager from './PhotoManager.jsx';
+import Ratings from './Ratings.jsx';
 import { goingText, whenLong } from './format.js';
 import { emitEventChange } from './eventsBus.js';
 
@@ -234,6 +235,10 @@ export default function EventPage({ id, onBack, onUser, onCommunity, reload = 0 
         >
           Bilhetes / inscrição <Icon name="ext" size={16} />
         </a>
+      )}
+      {e.ended && !e.cancelled && <Ratings eventId={id} token={token} onUser={onUser} reload={reload} />}
+      {!e.ended && !e.cancelled && e.isGoing && (
+        <p className="m-0 text-center text-xs text-navy-soft">Podes avaliar o evento depois de ele terminar.</p>
       )}
       {e.cancelled && <p className="m-0 text-center text-sm font-semibold text-ruby">Este evento foi cancelado.</p>}
       {!e.cancelled && e.ended && <p className="m-0 text-center text-sm text-navy-soft">Este evento já terminou.</p>}

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { api } from './api.js';
 import { useAuth } from './useAuth.js';
 import Dropdown from './Dropdown.jsx';
@@ -6,7 +6,6 @@ import Icon from './Icon.jsx';
 import Notice from './Notice.jsx';
 import { SCHOOLS } from './schools.js';
 import EventRow from './EventRow.jsx';
-import EventMap from './EventMap.jsx';
 import { onEventChange } from './eventsBus.js';
 import { field } from './ui.js';
 
@@ -48,6 +47,8 @@ const NONE = new Set();
 function purge(id) {
   cache.forEach((list, k) => cache.set(k, list.filter((x) => x.id !== id)));
 }
+
+const EventMap = lazy(() => import('./EventMap.jsx'));
 
 const MODES = [
   ['list', 'Lista'],
@@ -232,7 +233,11 @@ export default function Events({ onOpen, reload }) {
           onAction={tryAgain}
         />
       )}
-      {mode === 'map' && !loading && !error && <EventMap events={events} home={user.school} onOpen={onOpen} />}
+      {mode === 'map' && !loading && !error && (
+        <Suspense fallback={<div className="skeleton h-80 w-full rounded-3xl" aria-busy="true" />}>
+          <EventMap events={events} home={user.school} onOpen={onOpen} />
+        </Suspense>
+      )}
       {mode === 'list' && !loading && !error && events.length === 0 && (
         <Notice
           icon="cal"
