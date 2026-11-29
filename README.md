@@ -73,8 +73,9 @@ Desta forma, a aplicação procura combinar uma identidade visual contemporânea
 10. Eventos de comunidade (RF11) e seguir comunidades (RF07): os administradores de uma comunidade podem criar eventos em nome dela, abertos a todos ou só para membros. A página da comunidade mostra os próximos eventos e tem o botão Seguir para quem não é membro, com o número de seguidores. Nas listas e na página do evento aparece o nome da comunidade.
 11. Mapa por campus (RF24): no separador Eventos, o botão Lista / Mapa mostra os eventos num mapa real (OpenStreetMap), centrado na escola do utilizador, com botões para cada uma das 6 escolas e para ver todas. A cor do pin indica a origem (oficial, membro ou comunidade) e o cadeado indica os eventos só para membros. Ao criar um evento pode marcar-se o local exato no mapa; sem marcação, o evento aparece no campus da sua escola. O mapa respeita os filtros da lista.
 12. Avaliações (RF20): depois de um evento terminar, quem marcou «Eu vou» pode dar-lhe de 1 a 5 estrelas, com um comentário opcional (até 500 caracteres), e editar ou apagar a avaliação. A página do evento mostra a média, o número de avaliações e a lista, e as listas de eventos mostram a média. O organizador não avalia o próprio evento.
+13. Feed (RF19): o separador Início mostra, do mais recente para o mais antigo, os eventos novos de quem o utilizador segue e das comunidades que segue ou de que é membro, e as avaliações feitas por quem segue. Respeita os eventos privados, carrega 20 de cada vez («Ver mais»), atualiza ao puxar para baixo e quando um evento é criado ou cancelado, e sugere seguir pessoas e comunidades quando está vazio.
 
-Em desenvolvimento: feed. Ver a tabela de requisitos mais abaixo.
+Todos os requisitos do MVP estão implementados. Ver a tabela de requisitos mais abaixo.
 
 ## Stack
 
@@ -98,7 +99,7 @@ Restrição do grupo: tudo gratuito. Por isso os avatares ficam guardados no Mon
           Events.jsx, EventPage.jsx, CreateEvent.jsx, Notifications.jsx, Notice.jsx,
           Communities.jsx, CommunityPage.jsx, CreateCommunity.jsx, CommunityBadge.jsx, communities.js,
           EventMap.jsx, LocationPicker.jsx, campus.js (coordenadas das 6 escolas),
-          Ratings.jsx, Stars.jsx, rating.js (avaliações),
+          Ratings.jsx, Stars.jsx, rating.js (avaliações), Feed.jsx (Início),
           Settings.jsx, NotificationSettings.jsx,
           Profile.jsx, ProfileForm.jsx, UserSearch.jsx, Admin.jsx, ReportButton.jsx, AuthProvider.jsx, api.js, socket.js,
           useNotifications.js, schools.js, ...
@@ -111,7 +112,7 @@ Restrição do grupo: tudo gratuito. Por isso os avatares ficam guardados no Mon
   /src/constants.js      escolas e tipos de membro
   /src/serializers.js
   /src/models            User, LoginCode, Event, Notification, Report, Community, Rating
-  /src/routes            auth, users, events, notifications, reports, communities
+  /src/routes            auth, users, events, notifications, reports, communities, feed
   /src/middleware        auth (requireAuth, requireAdmin)
 ~~~
 
@@ -219,6 +220,7 @@ Base: `/api`. Os erros vêm em PT-PT no formato `{ "error": "..." }`. Todas as r
 | `GET /api/events/:id/ratings` | Últimas 50 avaliações, a média (`ratingAvg`), o total (`ratingCount`), a do próprio (`mine`) e se pode avaliar (`canRate`, `reason`) |
 | `PUT /api/events/:id/rating` | Cria ou edita a própria avaliação (`stars` inteiro de 1 a 5, `text` até 500). Só depois do fim, só quem marcou «Eu vou», nunca o organizador |
 | `DELETE /api/events/:id/rating` | Apaga a própria avaliação |
+| `GET /api/feed` | Feed (20 itens): eventos novos de quem sigo e das minhas comunidades (seguidas ou de que sou membro) e avaliações de quem sigo. `before` (data) para a página seguinte; devolve `items`, `nextBefore`, `following` e `communities` |
 | `GET /api/notifications` | Últimas 50 notificações do utilizador (tipos `going` e `reminder`) |
 | `POST /api/notifications/read-all` | Marca todas como lidas |
 | `POST /api/reports` | Denuncia um evento ou um perfil (`targetType`, `targetId`, `reason`, `details`). Uma denúncia aberta por pessoa e alvo |
@@ -283,7 +285,7 @@ Depois abre-se o PR no GitHub e faz-se o merge. Antes do PR, `npm run build` na 
 | RF12 | Marcar e desmarcar «Eu vou» | Feito (testado em local) |
 | RF13 | Lista de eventos com filtros | Feito (testado em local) |
 | RF14 | Página do evento | Feito (testado em local) |
-| RF19 | Feed de seguidos e comunidades | Por fazer |
+| RF19 | Feed de seguidos e comunidades | Feito (testado em local) |
 | RF20 | Avaliar evento de 1 a 5 estrelas | Feito (testado em local) |
 | RF24 | Mapa centrado na escola | Feito (testado em local) |
 | RF27 | Criar comunidade | Feito (testado em local) |
@@ -310,12 +312,13 @@ Depois abre-se o PR no GitHub e faz-se o merge. Antes do PR, `npm run build` na 
 13. O mapa usa os mosaicos públicos do OpenStreetMap, que dependem da rede e têm uma política de uso justo (adequada a um projeto académico, não a muito tráfego).
 14. As coordenadas das escolas foram tiradas à mão do Google Maps e ficam em `client/src/campus.js`. Os eventos sem local marcado aparecem todos no ponto da escola (ligeiramente afastados para se poderem tocar).
 15. Só quem marcou «Eu vou» antes do fim pode avaliar: quem foi sem marcar não consegue, porque depois do fim já não é possível marcar «Eu vou». As avaliações não têm fotos nem prazo.
+16. O feed mostra só eventos e avaliações: ainda não há avisos de uma comunidade aos membros e seguidores (sugestão de um stakeholder da Tuna). Não mostra os eventos do próprio utilizador.
 
 ## Uso de IA
 
 O uso de IA neste projeto está registado de forma transparente.
 
-1. **Claude (Anthropic):** Utilizado como ferramenta de apoio ao desenvolvimento, auxiliando na escrita, revisão e organização do código, incluindo os eventos, as notificações em tempo real, os lembretes, as denúncias, o redesenho dos perfis, as comunidades (modelo, API e ecrãs), os eventos de comunidade, seguir comunidades, o mapa, as avaliações e este documento.
+1. **Claude (Anthropic):** Utilizado como ferramenta de apoio ao desenvolvimento, auxiliando na escrita, revisão e organização do código, incluindo os eventos, as notificações em tempo real, os lembretes, as denúncias, o redesenho dos perfis, as comunidades (modelo, API e ecrãs), os eventos de comunidade, seguir comunidades, o mapa, as avaliações, o feed e este documento.
 
 2. **Figma Make:** Utilizado para criar o protótipo visual da aplicação, desenvolvido separadamente do repositório do projeto.
 

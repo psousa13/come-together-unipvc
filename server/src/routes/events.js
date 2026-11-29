@@ -501,3 +501,6 @@ router.delete(
 );
 
 module.exports = router;
+module.exports.visibleTo = visibleTo;
+module.exports.toJson = toJson;
+module.exports.parseDate = parseDate;
