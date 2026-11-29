@@ -8,6 +8,7 @@ import ProfileForm from './ProfileForm.jsx';
 import Settings from './Settings.jsx';
 import NotificationSettings from './NotificationSettings.jsx';
 import Events from './Events.jsx';
+import Feed from './Feed.jsx';
 import EventPage from './EventPage.jsx';
 import CreateEvent from './CreateEvent.jsx';
 import Communities from './Communities.jsx';
@@ -32,24 +33,9 @@ const HEAD = {
   Comunidades: { title: 'Comunidades', sub: 'Grupos de estudantes, staff e Erasmus' },
   Perfil: { title: 'Perfil', sub: 'A tua conta e atividade' },
 };
-const SOON = {
-  Início: { icon: 'home', text: 'O feed de publicações e avaliações chega em breve.' },
-};
 const PROFILE_PAGES = ['edit', 'find', 'settings', 'notifsettings'];
 const order = NAV.map(([label]) => label);
 const SLIDE_MS = 440;
-
-function Soon({ icon, text }) {
-  return (
-    <div className="mx-5 flex flex-col items-center gap-2 rounded-3xl bg-paper/60 px-6 py-10 text-center lg:mx-8">
-      <span className="grid h-12 w-12 place-items-center rounded-full bg-navy text-paper">
-        <Icon name={icon} size={22} />
-      </span>
-      <h2 className="m-0 font-display text-xl font-bold">Em breve</h2>
-      <p className="m-0 max-w-xs text-sm text-navy-soft">{text}</p>
-    </div>
-  );
-}
 
 function Header({ tab, user, unread, onBell, onSettings, onCreate }) {
   const head = HEAD[tab];
@@ -226,7 +212,12 @@ export default function App() {
       ) : k === 'Comunidades' ? (
         <Communities onOpen={openCommunity} reload={ticks.Comunidades ?? 0} />
       ) : (
-        <Soon {...SOON[k]} />
+        <Feed
+          onOpen={openEvent}
+          onUser={openUser}
+          onCommunities={() => go('Comunidades')}
+          reload={ticks['Início'] ?? 0}
+        />
       )}
     </>
   );
@@ -387,7 +378,7 @@ export default function App() {
   const formPage = page?.t === 'create' || page?.t === 'edit' || page?.t === 'newcommunity';
   const canRefresh = page
     ? page.t === 'event' || page.t === 'user' || page.t === 'community'
-    : tab === 'Eventos' || tab === 'Perfil' || tab === 'Comunidades';
+    : tab === 'Eventos' || tab === 'Perfil' || tab === 'Comunidades' || tab === 'Início';
 
   return (
     <div className="app-shell relative mx-auto flex h-dvh max-w-[480px] flex-col lg:max-w-[1280px] lg:flex-row">
