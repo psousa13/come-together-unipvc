@@ -4,6 +4,8 @@ import { useAuth } from './useAuth.js';
 import Avatar from './Avatar.jsx';
 import Icon from './Icon.jsx';
 import CommunityBadge from './CommunityBadge.jsx';
+import Stars from './Stars.jsx';
+import { avgText } from './rating.js';
 import { whenShort } from './format.js';
 
 export default function EventRow({ e, onOpen }) {
@@ -59,6 +61,11 @@ export default function EventRow({ e, onOpen }) {
           )}
         </span>
         <h3 className="m-0 mt-1.5 break-words font-display text-[17px] font-bold leading-tight">{e.title}</h3>
+        {e.ended && e.ratingCount > 0 && (
+          <span className="mt-1 flex items-center gap-1 text-[11px] font-bold">
+            <Stars value={e.ratingAvg} size={11} /> {avgText(e.ratingAvg)} ({e.ratingCount})
+          </span>
+        )}
         <p className="m-0 mt-auto pt-1 text-[11px] font-semibold uppercase tracking-wider text-ruby">
           {whenShort(e.startsAt)}
         </p>

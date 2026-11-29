@@ -2,6 +2,7 @@ const express = require('express');
 const Event = require('../models/Event');
 const User = require('../models/User');
 const Community = require('../models/Community');
+const Rating = require('../models/Rating');
 const { requireAuth } = require('../middleware/auth');
 const { SCHOOLS } = require('../constants');
 const { notifyGoing } = require('../notify');
@@ -50,6 +51,20 @@ async function visibleTo(me) {
     $or: [{ isPrivate: false }, { organizer: me._id }, { attendees: me._id }, { community: { $in: mine } }],
   };
 }
+
+async function ratingSummaries(ids) {
+  const rows = await Rating.aggregate([
+    { $match: { event: { $in: ids } } },
+    { $group: { _id: '$event', avg: { $avg: '$stars' }, count: { $sum: 1 } } },
+  ]);
+  const map = {};
+  rows.forEach((x) => {
+    map[String(x._id)] = { ratingAvg: Math.round(x.avg * 10) / 10, ratingCount: x.count };
+  });
+  return map;
+}
+
+const NO_RATINGS = { ratingAvg: null, ratingCount: 0 };
 
 function toJson(e, me) {
   const org = e.organizer && e.organizer._id ? e.organizer : null;
@@ -136,7 +151,8 @@ router.get(
       .populate('community', 'name')
       .lean();
 
-    res.json({ events: events.map((e) => toJson(e, me)) });
+    const sums = await ratingSummaries(events.map((e) => e._id));
+    res.json({ events: events.map((e) => ({ ...toJson(e, me), ...(sums[String(e._id)] || NO_RATINGS) })) });
   })
 );
 
@@ -252,7 +268,8 @@ router.get(
       .filter((p) => p.username)
       .map((p) => ({ username: p.username, displayName: p.displayName || '' }));
 
-    res.json({ event: { ...toJson(e, me), ...photosJson(e), attendeesPreview } });
+    const sums = await ratingSummaries([e._id]);
+    res.json({ event: { ...toJson(e, me), ...photosJson(e), attendeesPreview, ...(sums[String(e._id)] || NO_RATINGS) } });
   })
 );
 
@@ -383,6 +400,103 @@ router.delete(
       { coverPhoto: next ? next._id : null, thumb: next ? next.thumb : '' }
     );
     res.json(photosJson(await loadPhotos(event._id)));
+  })
+);
+
+async function findRateable(req, res) {
+  const me = req.user;
+  if (!ID_RE.test(req.params.id)) {
+    res.status(404).json({ error: 'Evento não encontrado.' });
+    return null;
+  }
+  const e = await Event.findOne({ $and: [{ _id: req.params.id }, await visibleTo(me)] })
+    .select('organizer attendees endsAt cancelled')
+    .lean();
+  if (!e) {
+    res.status(404).json({ error: 'Evento não encontrado.' });
+    return null;
+  }
+  return e;
+}
+
+function rateProblem(me, e) {
+  if (!me.username) return 'Conclui o registo antes de avaliar.';
+  if (e.cancelled) return 'Este evento foi cancelado.';
+  if (e.endsAt > new Date()) return 'Só podes avaliar depois de o evento terminar.';
+  if (String(e.organizer) === String(me._id)) return 'Não podes avaliar o teu próprio evento.';
+  if (!e.attendees.some((a) => String(a) === String(me._id))) return 'Só quem marcou «Eu vou» pode avaliar.';
+  return '';
+}
+
+function ratingJson(r) {
+  const u = r.user && r.user._id ? r.user : null;
+  return {
+    id: String(r._id),
+    stars: r.stars,
+    text: r.text,
+    user: u ? { username: u.username || null, displayName: u.displayName || '', avatar: u.avatar } : null,
+    createdAt: r.createdAt,
+    updatedAt: r.updatedAt,
+  };
+}
+
+router.get(
+  '/:id/ratings',
+  wrap(async (req, res) => {
+    const me = req.user;
+    const e = await findRateable(req, res);
+    if (!e) return;
+    const list = await Rating.find({ event: e._id })
+      .sort({ createdAt: -1 })
+      .limit(50)
+      .populate('user', 'username displayName avatar')
+      .lean();
+    const mine = await Rating.findOne({ event: e._id, user: me._id }).lean();
+    const sums = await ratingSummaries([e._id]);
+    res.json({
+      ratings: list.map(ratingJson),
+      mine: mine ? { stars: mine.stars, text: mine.text } : null,
+      canRate: rateProblem(me, e) === '',
+      reason: rateProblem(me, e),
+      ...(sums[String(e._id)] || NO_RATINGS),
+    });
+  })
+);
+
+router.put(
+  '/:id/rating',
+  wrap(async (req, res) => {
+    const me = req.user;
+    const e = await findRateable(req, res);
+    if (!e) return;
+    const problem = rateProblem(me, e);
+    if (problem) return res.status(403).json({ error: problem });
+    const b = req.body || {};
+    if (!Number.isInteger(b.stars) || b.stars < 1 || b.stars > 5) {
+      return bad(res, 'A avaliação tem de ser um número inteiro de 1 a 5.');
+    }
+    if (b.text !== undefined && typeof b.text !== 'string') return bad(res, 'Comentário inválido.');
+    const text = (b.text || '').trim();
+    if (text.length > 500) return bad(res, 'O comentário pode ter no máximo 500 caracteres.');
+    await Rating.updateOne(
+      { event: e._id, user: me._id },
+      { $set: { stars: b.stars, text } },
+      { upsert: true, runValidators: true }
+    );
+    const sums = await ratingSummaries([e._id]);
+    res.json({ mine: { stars: b.stars, text }, ...(sums[String(e._id)] || NO_RATINGS) });
+  })
+);
+
+router.delete(
+  '/:id/rating',
+  wrap(async (req, res) => {
+    const me = req.user;
+    const e = await findRateable(req, res);
+    if (!e) return;
+    await Rating.deleteOne({ event: e._id, user: me._id });
+    const sums = await ratingSummaries([e._id]);
+    res.json({ mine: null, ...(sums[String(e._id)] || NO_RATINGS) });
   })
 );
 
