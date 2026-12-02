@@ -31,7 +31,7 @@ export default function LocationPicker({ school, value, onChange }) {
     m.setView(initial.value ? [initial.value.lat, initial.value.lng] : [c.lat, c.lng], 17, { animate: false });
     m.on('click', (ev) => change.current({ lat: round(ev.latlng.lat), lng: round(ev.latlng.lng) }));
     const stop = (ev) => ev.stopPropagation();
-    ['touchstart', 'touchmove', 'pointerdown', 'pointermove'].forEach((t) =>
+    ['touchstart', 'pointerdown'].forEach((t) =>
       el.current.addEventListener(t, stop, { passive: true })
     );
     const ro = new ResizeObserver(() => m.invalidateSize());
