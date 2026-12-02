@@ -11,6 +11,7 @@ import PhotoManager from './PhotoManager.jsx';
 import Ratings from './Ratings.jsx';
 import { goingText, whenLong } from './format.js';
 import { emitEventChange } from './eventsBus.js';
+import { placeOf } from './campus.js';
 
 function Fact({ icon, label, children }) {
   return (
@@ -65,7 +66,7 @@ function BackButton({ onBack }) {
 
 const topPad = 'pt-[calc(env(safe-area-inset-top)+2rem)] lg:pt-10';
 
-export default function EventPage({ id, onBack, onUser, onCommunity, reload = 0 }) {
+export default function EventPage({ id, onBack, onUser, onCommunity, onShowMap, reload = 0 }) {
   const { getToken } = useAuth();
   const [token] = useState(getToken);
   const [res, setRes] = useState({ id: null, event: null, error: '' });
@@ -103,6 +104,7 @@ export default function EventPage({ id, onBack, onUser, onCommunity, reload = 0 
   const people = e.attendeesPreview || [];
   const photos = e.photos || [];
   const canEdit = e.isMine && !e.cancelled;
+  const place = e.cancelled ? null : placeOf(e);
 
   async function toggleGoing() {
     setBusy(true);
@@ -180,6 +182,25 @@ export default function EventPage({ id, onBack, onUser, onCommunity, reload = 0 
       <div className="grid gap-2">
         <Fact icon="cal" label="Quando">{whenLong(e.startsAt, e.endsAt)}</Fact>
         {e.location?.name && <Fact icon="pin" label="Onde">{e.location.name}</Fact>}
+        {place && (
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => onShowMap(e)}
+              className="hit flex h-11 items-center justify-center gap-1.5 rounded-full bg-paper text-sm font-bold text-navy shadow-sm"
+            >
+              <Icon name="map" size={16} /> Ver no mapa
+            </button>
+            <a
+              href={`https://www.google.com/maps/dir/?api=1&destination=${place[0]},${place[1]}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hit flex h-11 items-center justify-center gap-1.5 rounded-full bg-paper text-sm font-bold text-navy shadow-sm"
+            >
+              <Icon name="route" size={16} /> Como chegar
+            </a>
+          </div>
+        )}
         <div className="flex items-center gap-3 rounded-2xl bg-paper p-3">
           {people.length > 0 ? (
             <div className="flex shrink-0 -space-x-3 pl-1">

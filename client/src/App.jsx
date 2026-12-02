@@ -114,6 +114,7 @@ export default function App() {
   const [trans, setTrans] = useState(null);
   const [ticks, setTicks] = useState({});
   const [fresh, setFresh] = useState([]);
+  const [mapFocus, setMapFocus] = useState(null);
   const scroller = useRef(null);
   const seq = useRef(0);
   const lock = useRef(false);
@@ -182,6 +183,11 @@ export default function App() {
   const openUser = (username) => showPage({ t: 'user', username });
   const openEvent = (id) => showPage({ t: 'event', id });
   const openCommunity = (id) => showPage({ t: 'community', id });
+  const showOnMap = (event) => {
+    if (lock.current) return;
+    setMapFocus({ id: event.id, event, k: ++seq.current });
+    go('Eventos');
+  };
   const openBell = () => {
     setFresh(notif.list.filter((x) => !x.read).map((x) => x.id));
     notif.markAllRead();
@@ -208,7 +214,7 @@ export default function App() {
           />
         </div>
       ) : k === 'Eventos' ? (
-        <Events onOpen={openEvent} reload={ticks.Eventos ?? 0} />
+        <Events onOpen={openEvent} reload={ticks.Eventos ?? 0} focus={mapFocus} />
       ) : k === 'Comunidades' ? (
         <Communities onOpen={openCommunity} reload={ticks.Comunidades ?? 0} />
       ) : (
@@ -294,7 +300,16 @@ export default function App() {
       );
     }
     if (p.t === 'event') {
-      return <EventPage id={p.id} reload={rl} onBack={back} onUser={openUser} onCommunity={openCommunity} />;
+      return (
+        <EventPage
+          id={p.id}
+          reload={rl}
+          onBack={back}
+          onUser={openUser}
+          onCommunity={openCommunity}
+          onShowMap={showOnMap}
+        />
+      );
     }
     if (p.t === 'create') {
       return (

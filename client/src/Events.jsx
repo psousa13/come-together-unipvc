@@ -55,9 +55,10 @@ const MODES = [
   ['map', 'Mapa'],
 ];
 
-export default function Events({ onOpen, reload }) {
+export default function Events({ onOpen, reload, focus }) {
   const { user, getToken } = useAuth();
-  const [mode, setMode] = useState('list');
+  const [mode, setMode] = useState(focus ? 'map' : 'list');
+  const [seenFocus, setSeenFocus] = useState(focus ? focus.k : null);
   const [token] = useState(getToken);
   const [view, setView] = useState('next');
   const [school, setSchool] = useState('');
@@ -67,6 +68,15 @@ export default function Events({ onOpen, reload }) {
   const [ping, setPing] = useState(0);
   const [res, setRes] = useState({ key: null, events: [], error: '', enter: NONE });
   const [leaving, setLeaving] = useState(NONE);
+
+  if (focus && focus.k !== seenFocus) {
+    setSeenFocus(focus.k);
+    setMode('map');
+    setView(focus.event.ended ? 'past' : 'next');
+    setSchool('');
+    setQ('');
+    setTerm('');
+  }
 
   useEffect(() => {
     const t = setTimeout(() => setTerm(q), 350);
@@ -235,7 +245,7 @@ export default function Events({ onOpen, reload }) {
       )}
       {mode === 'map' && !loading && !error && (
         <Suspense fallback={<div className="skeleton h-80 w-full rounded-3xl" aria-busy="true" />}>
-          <EventMap events={events} home={user.school} onOpen={onOpen} />
+          <EventMap events={events} home={user.school} focus={focus} onOpen={onOpen} />
         </Suspense>
       )}
       {mode === 'list' && !loading && !error && events.length === 0 && (

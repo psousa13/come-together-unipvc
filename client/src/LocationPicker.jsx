@@ -26,8 +26,9 @@ export default function LocationPicker({ school, value, onChange }) {
 
   useEffect(() => {
     const c = campusOf(initial.school);
-    const m = L.map(el.current, { zoomControl: false, scrollWheelZoom: false });
+    const m = L.map(el.current, { zoomControl: false, scrollWheelZoom: false, attributionControl: false });
     L.tileLayer(TILES, { maxZoom: 19, attribution: TILES_ATTRIBUTION }).addTo(m);
+    L.control.attribution({ position: 'topleft', prefix: false }).addTo(m);
     m.setView(initial.value ? [initial.value.lat, initial.value.lng] : [c.lat, c.lng], 17, { animate: false });
     m.on('click', (ev) => change.current({ lat: round(ev.latlng.lat), lng: round(ev.latlng.lng) }));
     const stop = (ev) => ev.stopPropagation();
@@ -70,7 +71,7 @@ export default function LocationPicker({ school, value, onChange }) {
     <div className="space-y-2">
       <div className="relative isolate h-56 overflow-hidden rounded-2xl border border-line bg-sand-deep">
         <div ref={el} className="absolute inset-0 z-0" role="application" aria-label="Toca no mapa para marcar o local do evento." />
-        <div className="absolute bottom-2 right-2 z-[500] flex flex-col gap-1.5">
+        <div className="absolute right-2 top-2 z-[500] flex flex-col gap-1.5">
           <button type="button" aria-label="Aproximar" onClick={() => map.current?.zoomIn()} className="hit grid h-9 w-9 place-items-center rounded-full bg-paper text-navy shadow-md">
             <Icon name="plus" size={16} />
           </button>
