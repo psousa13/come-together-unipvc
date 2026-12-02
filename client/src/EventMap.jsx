@@ -51,7 +51,7 @@ function spread(events) {
 
 function stopTouch(el) {
   const stop = (ev) => ev.stopPropagation();
-  ['touchstart', 'touchmove', 'pointerdown', 'pointermove'].forEach((t) => el.addEventListener(t, stop, { passive: true }));
+  ['touchstart', 'pointerdown'].forEach((t) => el.addEventListener(t, stop, { passive: true }));
 }
 
 export default function EventMap({ events, home, onOpen }) {
@@ -145,26 +145,7 @@ export default function EventMap({ events, home, onOpen }) {
           <b className="text-navy">{info.name}</b> · {info.town}
         </p>
       )}
-      <div
-        className="relative isolate overflow-hidden rounded-3xl border-2 border-navy bg-sand-deep shadow-[0_8px_24px_-12px_rgba(1,18,40,0.5)]"
-        style={{ height: 'clamp(280px, 52svh, 460px)' }}
-      >
-        <div ref={el} className="absolute inset-0 z-0" role="application" aria-label="Mapa dos eventos. Arrasta para explorar." />
-        <div className="absolute bottom-3 right-3 z-[500] flex flex-col gap-2">
-          <button type="button" aria-label="Aproximar" onClick={() => map.current?.zoomIn()} className={zoomBtn}>
-            <Icon name="plus" size={18} />
-          </button>
-          <button type="button" aria-label="Afastar" onClick={() => map.current?.zoomOut()} className={zoomBtn}>
-            <Icon name="minus" size={18} />
-          </button>
-        </div>
-        {events.length === 0 && (
-          <p className="pointer-events-none absolute inset-x-6 top-1/2 z-[500] m-0 -translate-y-1/2 rounded-2xl bg-paper/95 p-3 text-center text-sm font-semibold">
-            Nenhum evento com estes filtros.
-          </p>
-        )}
-      </div>
-      <div className="flex flex-wrap gap-x-3.5 gap-y-1 px-1 text-[10px] font-bold uppercase tracking-wider text-navy-soft" aria-label="Legenda">
+      <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 px-1 text-[10px] font-bold uppercase tracking-wider text-navy-soft" aria-label="Legenda">
         {Object.entries(PIN).map(([k, p]) => (
           <span key={k} className="flex items-center gap-1.5">
             <i className="h-2.5 w-2.5 rounded-full" style={{ background: p.bg }} /> {p.label}
@@ -174,12 +155,33 @@ export default function EventMap({ events, home, onOpen }) {
           <Icon name="lock" size={11} /> Só membros
         </span>
       </div>
-      <div className="min-h-[124px]">
+      <div
+        className="relative isolate overflow-hidden rounded-3xl border-2 border-navy bg-sand-deep shadow-[0_8px_24px_-12px_rgba(1,18,40,0.5)]"
+        style={{ height: 'clamp(300px, calc(100svh - 440px), 560px)' }}
+      >
+        <div ref={el} className="absolute inset-0 z-0" role="application" aria-label="Mapa dos eventos. Arrasta para explorar." />
+        <div className="absolute right-3 top-3 z-[500] flex flex-col gap-2">
+          <button type="button" aria-label="Aproximar" onClick={() => map.current?.zoomIn()} className={zoomBtn}>
+            <Icon name="plus" size={18} />
+          </button>
+          <button type="button" aria-label="Afastar" onClick={() => map.current?.zoomOut()} className={zoomBtn}>
+            <Icon name="minus" size={18} />
+          </button>
+        </div>
         {cur ? (
-          <EventRow e={cur} onOpen={onOpen} />
+          <div className="absolute inset-x-2 bottom-2 z-[600] rounded-3xl shadow-[0_10px_30px_-8px_rgba(1,18,40,0.55)]">
+            <EventRow e={cur} onOpen={onOpen} />
+          </div>
         ) : (
-          <p className="m-0 flex min-h-[124px] items-center justify-center rounded-3xl border border-dashed border-navy/25 px-6 text-center text-sm text-navy-soft">
-            Toca num pin para veres o evento aqui.
+          events.length > 0 && (
+            <p className="pointer-events-none absolute inset-x-0 bottom-3 z-[500] m-0 text-center">
+              <span className="rounded-full bg-paper/95 px-3 py-1.5 text-xs font-semibold shadow-md">Toca num pin para veres o evento</span>
+            </p>
+          )
+        )}
+        {events.length === 0 && (
+          <p className="pointer-events-none absolute inset-x-6 top-1/2 z-[500] m-0 -translate-y-1/2 rounded-2xl bg-paper/95 p-3 text-center text-sm font-semibold">
+            Nenhum evento com estes filtros.
           </p>
         )}
       </div>
