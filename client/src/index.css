@@ -24,7 +24,7 @@
   --glass-blur: 20px;
   --glass-saturate: 160%;
   --glass-rim: rgb(255 255 255 / 0.18);
-  --ease-ui: cubic-bezier(0.23, 1, 0.32, 1); --ease-slide: cubic-bezier(0.32, 0.72, 0, 1); --slide-ms: 440ms;
+  --ease-ui: cubic-bezier(0.23, 1, 0.32, 1); --ease-slide: linear(0, 0.0754 5%, 0.2275 10%, 0.3908 15%, 0.5372 20%, 0.6575 25%, 0.7513 30%, 0.8222 35%, 0.8743 40%, 0.9389 50%, 0.9711 60%, 0.9866 70%, 0.9939 80%, 0.9972 90%, 1); --slide-ms: 600ms; --tab-ms: 500ms; --enter-ms: 550ms;
 }
 
 html { scrollbar-width: none; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
@@ -41,12 +41,12 @@ html, body {
 .no-scrollbar::-webkit-scrollbar { display: none; }
 
 @keyframes rise { from { opacity: 0; transform: translateY(14px); } }
-.rise { animation: rise 0.45s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.rise { animation: rise var(--enter-ms) var(--ease-slide); }
 
 @keyframes slide-fwd { from { opacity: 0; transform: translateX(32px); } }
 @keyframes slide-back { from { opacity: 0; transform: translateX(-32px); } }
-.slide-fwd { animation: slide-fwd 0.45s cubic-bezier(0.2, 0.8, 0.2, 1); }
-.slide-back { animation: slide-back 0.45s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.slide-fwd { animation: slide-fwd var(--enter-ms) var(--ease-slide); }
+.slide-back { animation: slide-back var(--enter-ms) var(--ease-slide); }
 @keyframes shake {
   20% { transform: translateX(-6px); }
   40% { transform: translateX(5px); }
@@ -270,10 +270,11 @@ body {
 .layer.sheet-layer {
   z-index: 3;
   background-color: var(--color-paper);
-  box-shadow: -16px 0 40px -12px rgba(1, 18, 40, 0.45);
+  box-shadow: 16px 0 40px 20px rgba(1, 18, 40, 0.45);
 }
-.layer.sheet-up { box-shadow: 0 -16px 40px -12px rgba(1, 18, 40, 0.45); }
+.layer.sheet-up { box-shadow: 0 16px 40px 20px rgba(1, 18, 40, 0.45); }
 .sheet-up [aria-label='Voltar'] svg { transform: rotate(-90deg); }
+.sheet-layer:not(.sheet-up) [aria-label='Voltar'] svg { transform: rotate(180deg); }
 @media (max-width: 1023px) {
   .layer.sheet-layer:not(.sheet-up) { left: 1.75rem; border-radius: 28px 0 0 28px; }
 }
@@ -308,3 +309,8 @@ body {
     left: calc(max(0px, (100vw - 1280px) / 2) + 18rem);
   }
 }
+@supports not (animation-timing-function: linear(0, 1)) {
+  :root { --ease-slide: cubic-bezier(0.32, 0.72, 0, 1); }
+}
+
+.tab-in-fwd, .tab-in-back, .tab-out-fwd, .tab-out-back { animation-duration: var(--tab-ms); }

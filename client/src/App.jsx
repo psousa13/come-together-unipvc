@@ -35,7 +35,8 @@ const HEAD = {
 };
 const PROFILE_PAGES = ['edit', 'find', 'settings', 'notifsettings'];
 const order = NAV.map(([label]) => label);
-const SLIDE_MS = 440;
+const SLIDE_MS = 600;
+const TAB_MS = 500;
 
 function Header({ tab, user, unread, onBell, onSettings, onCreate }) {
   const head = HEAD[tab];
@@ -134,7 +135,7 @@ export default function App() {
   const run = (t, after) => {
     lock.current = true;
     setTrans(t);
-    const ms = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : SLIDE_MS;
+    const ms = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : t.kind === 'tab' ? TAB_MS : SLIDE_MS;
     setTimeout(() => {
       after();
       setTrans(null);
