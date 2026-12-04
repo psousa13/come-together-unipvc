@@ -58,7 +58,7 @@ export default function WakeUp({ onReady, failed }) {
           <div className="relative grid h-32 w-32 place-items-center">
             <span className="absolute inset-0 rounded-full border border-paper/15" />
             {view !== 'failed' && (
-              <span className="absolute inset-0 animate-spin [animation-duration:1.4s]">
+              <span className="absolute inset-0 animate-spin [animation-duration:1.4s] [animation-timing-function:cubic-bezier(0.45,0.15,0.55,0.85)]">
                 <span className="absolute left-1/2 top-0 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full bg-gold shadow-[0_0_16px_2px_rgba(226,169,35,0.6)]" />
               </span>
             )}
