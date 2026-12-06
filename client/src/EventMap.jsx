@@ -104,7 +104,7 @@ function MapCard({ e, onOpen, onClose }) {
   );
 }
 
-export default function EventMap({ events, home, focus, onOpen }) {
+export default function EventMap({ events, home, focus, onOpen, busy = false, height = 'clamp(300px, calc(100svh - 440px), 560px)' }) {
   const el = useRef(null);
   const map = useRef(null);
   const markers = useRef({});
@@ -257,7 +257,7 @@ export default function EventMap({ events, home, focus, onOpen }) {
       </div>
       <div
         className="event-map relative isolate overflow-hidden rounded-3xl border-2 border-navy bg-sand-deep shadow-[0_8px_24px_-12px_rgba(1,18,40,0.5)]"
-        style={{ height: 'clamp(300px, calc(100svh - 440px), 560px)' }}
+        style={{ height }}
       >
         <div ref={el} className="absolute inset-0 z-0" role="application" aria-label="Mapa dos eventos. Arrasta para explorar." />
         <div className="absolute right-3 top-3 z-[500] flex flex-col gap-2">
@@ -279,13 +279,14 @@ export default function EventMap({ events, home, focus, onOpen }) {
         {cur ? (
           <MapCard e={cur} onOpen={onOpen} onClose={() => setSel(null)} />
         ) : (
-          events.length > 0 && (
+          events.length > 0 &&
+          !busy && (
             <p className="pointer-events-none absolute inset-x-0 bottom-3 z-[500] m-0 text-center">
               <span className="rounded-full bg-paper/95 px-3 py-1.5 text-xs font-semibold shadow-md">Toca num pin para veres o evento</span>
             </p>
           )
         )}
-        {events.length === 0 && !cur && (
+        {events.length === 0 && !cur && !busy && (
           <p className="pointer-events-none absolute inset-x-6 top-1/2 z-[500] m-0 -translate-y-1/2 rounded-2xl bg-paper/95 p-3 text-center text-sm font-semibold">
             Nenhum evento com estes filtros.
           </p>

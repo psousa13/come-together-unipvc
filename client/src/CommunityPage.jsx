@@ -225,6 +225,13 @@ export default function CommunityPage({ id, onBack, onUser, onEvent, onCreateEve
             {c.isPrivate ? 'Pedir para entrar' : 'Entrar na comunidade'}
           </button>
         )}
+        {!c.isMember && (
+          <p className="m-0 -mt-2 px-2 text-center text-xs leading-relaxed text-navy-soft">
+            <b className="text-navy">Seguir:</b> vês os eventos abertos no teu Início, sem fazer parte.{' '}
+            <b className="text-navy">Entrar:</b>{' '}
+            {c.isPrivate ? 'precisa de aprovação; ' : ''}fazes parte e vês também os eventos só para membros.
+          </p>
+        )}
         {!c.isMember && c.hasRequested && (
           <div className="space-y-2 rounded-3xl bg-sand/70 p-4 text-center">
             <p className="m-0 text-sm font-semibold">Pedido enviado</p>

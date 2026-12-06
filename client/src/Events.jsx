@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { api } from './api.js';
 import { useAuth } from './useAuth.js';
 import Dropdown from './Dropdown.jsx';
@@ -50,14 +50,31 @@ function purge(id) {
 
 const EventMap = lazy(() => import('./EventMap.jsx'));
 
-const MODES = [
-  ['list', 'Lista'],
-  ['map', 'Mapa'],
-];
+const MAP_PREF = 'ct_map_open';
+const EASE = 'cubic-bezier(0.32, 0.72, 0, 1)';
+const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function readMapPref() {
+  try {
+    return localStorage.getItem(MAP_PREF) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function saveMapPref(on) {
+  try {
+    localStorage.setItem(MAP_PREF, on ? '1' : '0');
+  } catch {
+    return;
+  }
+}
 
 export default function Events({ onOpen, reload, focus }) {
   const { user, getToken } = useAuth();
-  const [mode, setMode] = useState(focus ? 'map' : 'list');
+  const [mapOpen, setMapOpen] = useState(() => (focus ? true : readMapPref()));
+  const [closing, setClosing] = useState(false);
+  const panel = useRef(null);
   const [seenFocus, setSeenFocus] = useState(focus ? focus.k : null);
   const [token] = useState(getToken);
   const [view, setView] = useState('next');
@@ -71,7 +88,8 @@ export default function Events({ onOpen, reload, focus }) {
 
   if (focus && focus.k !== seenFocus) {
     setSeenFocus(focus.k);
-    setMode('map');
+    setMapOpen(true);
+    setClosing(false);
     setView(focus.event.ended ? 'past' : 'next');
     setSchool('');
     setQ('');
@@ -82,6 +100,16 @@ export default function Events({ onOpen, reload, focus }) {
     const t = setTimeout(() => setTerm(q), 350);
     return () => clearTimeout(t);
   }, [q]);
+
+  useEffect(() => {
+    const el = panel.current;
+    if (!mapOpen || !el || reduced()) return;
+    el.animate([{ height: '0px', opacity: 0 }, { height: `${el.offsetHeight}px`, opacity: 1 }], { duration: 500, easing: EASE });
+  }, [mapOpen]);
+
+  useEffect(() => {
+    if (focus) panel.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [focus]);
 
   const key = queryOf(view, school, term);
 
@@ -162,6 +190,31 @@ export default function Events({ onOpen, reload, focus }) {
     setTerm('');
   }
 
+  function toggleMap() {
+    if (closing) return;
+    if (!mapOpen) {
+      saveMapPref(true);
+      setMapOpen(true);
+      return;
+    }
+    saveMapPref(false);
+    const el = panel.current;
+    if (!el || reduced()) {
+      setMapOpen(false);
+      return;
+    }
+    setClosing(true);
+    const a = el.animate([{ height: `${el.offsetHeight}px`, opacity: 1 }, { height: '0px', opacity: 0 }], {
+      duration: 450,
+      easing: EASE,
+      fill: 'forwards',
+    });
+    a.onfinish = () => {
+      setClosing(false);
+      setMapOpen(false);
+    };
+  }
+
   function tryAgain() {
     setRes((r) => ({ ...r, key: null }));
     setRetry((x) => x + 1);
@@ -193,21 +246,6 @@ export default function Events({ onOpen, reload, focus }) {
           />
         </div>
       </div>
-      <div className="grid grid-cols-2 gap-1 rounded-full bg-paper p-1 shadow-sm" role="group" aria-label="Ver em lista ou no mapa">
-        {MODES.map(([k, name]) => (
-          <button
-            key={k}
-            type="button"
-            aria-pressed={mode === k}
-            onClick={() => setMode(k)}
-            className={`flex h-10 items-center justify-center gap-1.5 rounded-full text-sm font-bold ${
-              mode === k ? 'bg-navy text-paper' : 'text-navy'
-            }`}
-          >
-            <Icon name={k} size={16} /> {name}
-          </button>
-        ))}
-      </div>
       <div className="no-scrollbar -mx-5 flex gap-2 overflow-x-auto px-5 py-1 lg:mx-0 lg:px-0">
         {VIEWS.map(([k, name]) => (
           <button
@@ -223,6 +261,30 @@ export default function Events({ onOpen, reload, focus }) {
           </button>
         ))}
       </div>
+      <button
+        type="button"
+        onClick={toggleMap}
+        aria-expanded={mapOpen && !closing}
+        className="flex h-11 w-full items-center justify-center gap-2 rounded-full bg-paper text-sm font-bold text-navy shadow-sm"
+      >
+        <Icon name="map" size={16} /> {mapOpen && !closing ? 'Esconder mapa' : 'Mostrar mapa'}
+      </button>
+      {mapOpen && (
+        <div ref={panel} className="scroll-mt-4 overflow-hidden">
+          <div className="pb-2">
+            <Suspense fallback={<div className="skeleton h-72 w-full rounded-3xl" aria-busy="true" />}>
+              <EventMap
+                events={error ? [] : events}
+                busy={loading}
+                home={user.school}
+                focus={focus}
+                onOpen={onOpen}
+                height="clamp(260px, 46svh, 480px)"
+              />
+            </Suspense>
+          </div>
+        </div>
+      )}
       {loading && (
         <div className="space-y-2" aria-busy="true">
           <p className="sr-only" role="status">
@@ -243,12 +305,7 @@ export default function Events({ onOpen, reload, focus }) {
           onAction={tryAgain}
         />
       )}
-      {mode === 'map' && !loading && !error && (
-        <Suspense fallback={<div className="skeleton h-80 w-full rounded-3xl" aria-busy="true" />}>
-          <EventMap events={events} home={user.school} focus={focus} onOpen={onOpen} />
-        </Suspense>
-      )}
-      {mode === 'list' && !loading && !error && events.length === 0 && (
+      {!loading && !error && events.length === 0 && (
         <Notice
           icon="cal"
           title={filtered ? 'Nada encontrado' : 'Ainda sem eventos'}
@@ -262,8 +319,7 @@ export default function Events({ onOpen, reload, focus }) {
         />
       )}
       <ul className="m-0 list-none p-0">
-        {mode === 'list' &&
-          !loading &&
+        {!loading &&
           events.map((e) => (
             <li
               key={e.id}
