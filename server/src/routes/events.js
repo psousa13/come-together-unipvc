@@ -5,7 +5,7 @@ const Community = require('../models/Community');
 const Rating = require('../models/Rating');
 const { requireAuth } = require('../middleware/auth');
 const { SCHOOLS } = require('../constants');
-const { notifyGoing } = require('../notify');
+const { notifyGoing, notifyAttendees } = require('../notify');
 const { isAdmin, canManageEvent, isCommunityAdmin } = require('../permissions');
 const { emitAll } = require('../realtime');
 
@@ -98,6 +98,54 @@ function toJson(e, me) {
   };
 }
 
+// Valida os campos comuns de criar e editar. Devolve { error } ou { fields }.
+function readFields(b, fallbackSchool) {
+  const fail = (error) => ({ error });
+  const title = typeof b.title === 'string' ? b.title.trim() : '';
+  if (title.length < 3 || title.length > 100) {
+    return fail('O título deve ter entre 3 e 100 caracteres.');
+  }
+  const description = typeof b.description === 'string' ? b.description.trim() : '';
+  if (description.length > 2000) return fail('A descrição pode ter no máximo 2000 caracteres.');
+
+  const startsAt = parseDate(b.startsAt);
+  const endsAt = parseDate(b.endsAt);
+  if (!startsAt || !endsAt) return fail('Datas inválidas.');
+  if (endsAt <= startsAt) return fail('O fim do evento tem de ser depois do início.');
+
+  const school = b.school || fallbackSchool;
+  if (!SCHOOLS.includes(school)) return fail('Escola inválida.');
+
+  const loc = b.location || {};
+  const name = typeof loc.name === 'string' ? loc.name.trim() : '';
+  if (name.length > 120) return fail('O nome do local pode ter no máximo 120 caracteres.');
+  const location = { name };
+  const hasLat = loc.lat !== undefined && loc.lat !== null;
+  const hasLng = loc.lng !== undefined && loc.lng !== null;
+  if (hasLat !== hasLng) return fail('Indica latitude e longitude em conjunto.');
+  if (hasLat) {
+    if (
+      typeof loc.lat !== 'number' ||
+      typeof loc.lng !== 'number' ||
+      !Number.isFinite(loc.lat) ||
+      !Number.isFinite(loc.lng) ||
+      Math.abs(loc.lat) > 90 ||
+      Math.abs(loc.lng) > 180
+    ) {
+      return fail('Coordenadas inválidas.');
+    }
+    location.lat = loc.lat;
+    location.lng = loc.lng;
+  }
+
+  const ticketUrl = typeof b.ticketUrl === 'string' ? b.ticketUrl.trim() : '';
+  if (ticketUrl && (ticketUrl.length > 300 || !URL_RE.test(ticketUrl))) {
+    return fail('Ligação de bilhetes inválida.');
+  }
+
+  return { fields: { title, description, startsAt, endsAt, school, location, ticketUrl } };
+}
+
 router.get(
   '/',
   wrap(async (req, res) => {
@@ -165,21 +213,9 @@ router.post(
       return res.status(403).json({ error: 'Conclui o registo antes de criar eventos.' });
     }
     const b = req.body || {};
-
-    const title = typeof b.title === 'string' ? b.title.trim() : '';
-    if (title.length < 3 || title.length > 100) {
-      return bad(res, 'O título deve ter entre 3 e 100 caracteres.');
-    }
-    const description = typeof b.description === 'string' ? b.description.trim() : '';
-    if (description.length > 2000) return bad(res, 'A descrição pode ter no máximo 2000 caracteres.');
-
-    const startsAt = parseDate(b.startsAt);
-    const endsAt = parseDate(b.endsAt);
-    if (!startsAt || !endsAt) return bad(res, 'Datas inválidas.');
-    if (endsAt <= startsAt) return bad(res, 'O fim do evento tem de ser depois do início.');
-
-    const school = b.school || me.school;
-    if (!SCHOOLS.includes(school)) return bad(res, 'Escola inválida.');
+    const read = readFields(b, me.school);
+    if (read.error) return bad(res, read.error);
+    const { title, description, startsAt, endsAt, school, location, ticketUrl } = read.fields;
 
     if (b.origin !== undefined && !['official', 'member'].includes(b.origin)) {
       return bad(res, 'Origem inválida.');
@@ -199,33 +235,6 @@ router.post(
     if (b.isPrivate !== undefined && typeof b.isPrivate !== 'boolean') return bad(res, 'Privacidade inválida.');
     const isPrivate = b.isPrivate === true;
     if (isPrivate && !community) return bad(res, 'Só os eventos de uma comunidade podem ser privados.');
-
-    const loc = b.location || {};
-    const name = typeof loc.name === 'string' ? loc.name.trim() : '';
-    if (name.length > 120) return bad(res, 'O nome do local pode ter no máximo 120 caracteres.');
-    const location = { name };
-    const hasLat = loc.lat !== undefined && loc.lat !== null;
-    const hasLng = loc.lng !== undefined && loc.lng !== null;
-    if (hasLat !== hasLng) return bad(res, 'Indica latitude e longitude em conjunto.');
-    if (hasLat) {
-      if (
-        typeof loc.lat !== 'number' ||
-        typeof loc.lng !== 'number' ||
-        !Number.isFinite(loc.lat) ||
-        !Number.isFinite(loc.lng) ||
-        Math.abs(loc.lat) > 90 ||
-        Math.abs(loc.lng) > 180
-      ) {
-        return bad(res, 'Coordenadas inválidas.');
-      }
-      location.lat = loc.lat;
-      location.lng = loc.lng;
-    }
-
-    const ticketUrl = typeof b.ticketUrl === 'string' ? b.ticketUrl.trim() : '';
-    if (ticketUrl && (ticketUrl.length > 300 || !URL_RE.test(ticketUrl))) {
-      return bad(res, 'Ligação de bilhetes inválida.');
-    }
 
     const created = await Event.create({
       title,
@@ -304,7 +313,7 @@ router.post(
     const me = req.user;
     if (!ID_RE.test(req.params.id)) return res.status(404).json({ error: 'Evento não encontrado.' });
     const e = await Event.findOne({ $and: [{ _id: req.params.id }, await visibleTo(me)] })
-      .select('organizer')
+      .select('organizer title startsAt attendees cancelled')
       .lean();
     if (!e) return res.status(404).json({ error: 'Evento não encontrado.' });
     const allowed = canManageEvent(me, e);
@@ -312,8 +321,84 @@ router.post(
       return res.status(403).json({ error: 'Só o organizador pode cancelar o evento.' });
     }
     await Event.updateOne({ _id: e._id }, { cancelled: true });
+    if (!e.cancelled) await notifyAttendees({ type: 'cancelled', event: e, actor: me });
     emitAll('event:changed', { type: 'cancelled', id: String(e._id) });
     res.json({ cancelled: true });
+  })
+);
+
+const sameTime = (a, b) => new Date(a).getTime() === new Date(b).getTime();
+const samePlace = (a, b, schoolA, schoolB) =>
+  schoolA === schoolB &&
+  ((a && a.name) || '') === ((b && b.name) || '') &&
+  ((a && a.lat) ?? null) === ((b && b.lat) ?? null) &&
+  ((a && a.lng) ?? null) === ((b && b.lng) ?? null);
+
+router.patch(
+  '/:id',
+  wrap(async (req, res) => {
+    const me = req.user;
+    if (!ID_RE.test(req.params.id)) return res.status(404).json({ error: 'Evento não encontrado.' });
+    const e = await Event.findOne({ $and: [{ _id: req.params.id }, await visibleTo(me)] })
+      .select('organizer community title startsAt endsAt school location cancelled attendees')
+      .lean();
+    if (!e) return res.status(404).json({ error: 'Evento não encontrado.' });
+    if (!canManageEvent(me, e)) return res.status(403).json({ error: 'Só o organizador pode editar o evento.' });
+    if (e.cancelled) return bad(res, 'Este evento foi cancelado.');
+    if (e.endsAt < new Date()) return bad(res, 'Este evento já terminou.');
+
+    const b = req.body || {};
+    const read = readFields(b, e.school);
+    if (read.error) return bad(res, read.error);
+    const f = read.fields;
+
+    // 'date' = mudou o início (dia ou hora); 'end' = só mudou a hora de fim.
+    const startChanged = !sameTime(f.startsAt, e.startsAt);
+    const endChanged = !sameTime(f.endsAt, e.endsAt);
+    if (startChanged && f.startsAt <= new Date()) {
+      return bad(res, 'Escolhe uma data e hora no futuro.');
+    }
+    const placeChanged = !samePlace(f.location, e.location, f.school, e.school);
+    const sameName = f.school === e.school && f.location.name === ((e.location && e.location.name) || '');
+    const placeLabel = `${f.location.name || f.school}${sameName ? ' (novo ponto no mapa)' : ''}`;
+
+    const update = { ...f };
+    if (b.isPrivate !== undefined) {
+      if (typeof b.isPrivate !== 'boolean') return bad(res, 'Privacidade inválida.');
+      if (b.isPrivate && !e.community) return bad(res, 'Só os eventos de uma comunidade podem ser privados.');
+      update.isPrivate = b.isPrivate;
+    }
+    // Se a hora mudou, os lembretes voltam a poder ser enviados.
+    if (startChanged) update.remindersSentAt = null;
+
+    await Event.updateOne({ _id: e._id }, { $set: update });
+
+    const changes = [
+      ...(startChanged ? ['date'] : endChanged ? ['end'] : []),
+      ...(placeChanged ? ['place'] : []),
+    ];
+    if (changes.length) {
+      await notifyAttendees({
+        type: 'updated',
+        event: {
+          _id: e._id,
+          title: f.title,
+          startsAt: f.startsAt,
+          endsAt: f.endsAt,
+          place: placeLabel,
+          attendees: e.attendees,
+        },
+        actor: me,
+        changes,
+      });
+    }
+    emitAll('event:changed', { type: 'refresh', id: String(e._id) });
+
+    const event = await Event.findById(e._id)
+      .populate('organizer', 'username displayName avatar')
+      .populate('community', 'name')
+      .lean();
+    res.json({ event: toJson(event, me), changes });
   })
 );
 

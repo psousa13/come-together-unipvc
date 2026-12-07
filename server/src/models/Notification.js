@@ -3,12 +3,12 @@ const mongoose = require('mongoose');
 const notificationSchema = new mongoose.Schema(
   {
     user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
-    type: { type: String, enum: ['going', 'reminder'], required: true },
+    type: { type: String, enum: ['going', 'reminder', 'updated', 'cancelled'], required: true },
     actor: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
       required() {
-        return this.type === 'going';
+        return this.type !== 'reminder';
       },
     },
     actorUsername: { type: String, default: '' },
@@ -16,6 +16,9 @@ const notificationSchema = new mongoose.Schema(
     event: { type: mongoose.Schema.Types.ObjectId, ref: 'Event', required: true },
     eventTitle: { type: String, default: '' },
     eventStartsAt: { type: Date },
+    eventEndsAt: { type: Date },
+    eventPlace: { type: String, default: '' },
+    changes: { type: [{ type: String, enum: ['date', 'end', 'place'] }], default: undefined },
     read: { type: Boolean, default: false },
   },
   { timestamps: true }

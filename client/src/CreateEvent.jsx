@@ -5,7 +5,7 @@ import { api } from './api.js';
 import { useAuth } from './useAuth.js';
 import Dropdown from './Dropdown.jsx';
 import { SCHOOLS } from './schools.js';
-import { isPast, toISO } from './format.js';
+import { isPast, toISO, toParts } from './format.js';
 import { field, label, primary } from './ui.js';
 import { emitEventChange } from './eventsBus.js';
 
@@ -18,7 +18,7 @@ const AUDIENCE = [
   [true, 'Só membros', 'Só os membros da comunidade veem o evento.'],
 ];
 
-function problem(f) {
+function problem(f, original) {
   if (f.title.trim().length < 3) return 'O nome precisa de pelo menos 3 caracteres.';
   if (!f.school) return 'Escolhe a escola.';
   if (!f.location.trim()) return 'Indica o local.';
@@ -26,27 +26,49 @@ function problem(f) {
   const startsAt = toISO(f.date, f.start);
   const endsAt = toISO(f.date, f.end);
   if (endsAt <= startsAt) return 'A hora de fim tem de ser depois da de início.';
-  if (isPast(startsAt)) return 'Escolhe uma data e hora no futuro.';
+  // Ao editar, só se exige data futura se o início mudou.
+  const startChanged = !original || new Date(startsAt).getTime() !== new Date(original).getTime();
+  if (startChanged && isPast(startsAt)) return 'Escolhe uma data e hora no futuro.';
   return '';
 }
 
-export default function CreateEvent({ onDone, community = '' }) {
+function initial(edit, user) {
+  if (!edit) {
+    return {
+      title: '',
+      description: '',
+      school: user.school || '',
+      location: '',
+      date: '',
+      start: '20:00',
+      end: '22:00',
+      ticketUrl: '',
+    };
+  }
+  const a = toParts(edit.startsAt);
+  const b = toParts(edit.endsAt);
+  return {
+    title: edit.title,
+    description: edit.description || '',
+    school: edit.school,
+    location: edit.location?.name || '',
+    date: a.date,
+    start: a.time,
+    end: b.time,
+    ticketUrl: edit.ticketUrl || '',
+  };
+}
+
+export default function CreateEvent({ onDone, community = '', edit = null }) {
   const { user, getToken } = useAuth();
   const [token] = useState(getToken);
-  const [f, setF] = useState({
-    title: '',
-    description: '',
-    school: user.school || '',
-    location: '',
-    date: '',
-    start: '20:00',
-    end: '22:00',
-    ticketUrl: '',
-  });
-  const [owner, setOwner] = useState(community);
-  const [isPrivate, setIsPrivate] = useState(false);
-  const [point, setPoint] = useState(null);
-  const [picking, setPicking] = useState(false);
+  const [f, setF] = useState(() => initial(edit, user));
+  const [owner, setOwner] = useState(edit ? edit.community?.id || '' : community);
+  const [isPrivate, setIsPrivate] = useState(edit ? !!edit.isPrivate : false);
+  const [point, setPoint] = useState(() =>
+    edit?.location?.lat != null ? { lat: edit.location.lat, lng: edit.location.lng } : null
+  );
+  const [picking, setPicking] = useState(() => edit?.location?.lat != null);
   const [mine, setMine] = useState([]);
   const [photos, setPhotos] = useState([]);
   const [coverKey, setCoverKey] = useState(null);
@@ -90,7 +112,7 @@ export default function CreateEvent({ onDone, community = '' }) {
 
   async function submit(ev) {
     ev.preventDefault();
-    const p = problem(f);
+    const p = problem(f, edit?.startsAt);
     if (p) {
       setError(p);
       return;
@@ -104,6 +126,21 @@ export default function CreateEvent({ onDone, community = '' }) {
       school: f.school,
       location: point ? { name: f.location.trim(), lat: point.lat, lng: point.lng } : { name: f.location.trim() },
     };
+    if (edit) {
+      // Ao editar, os campos vazios apagam o valor anterior.
+      body.description = f.description.trim();
+      body.ticketUrl = f.ticketUrl.trim();
+      if (owner) body.isPrivate = isPrivate;
+      try {
+        await api(`/events/${edit.id}`, { method: 'PATCH', body, token });
+        emitEventChange({ type: 'created', id: edit.id });
+        onDone(edit.id);
+      } catch (err) {
+        setError(err.message);
+        setBusy(false);
+      }
+      return;
+    }
     if (f.description.trim()) body.description = f.description.trim();
     if (f.ticketUrl.trim()) body.ticketUrl = f.ticketUrl.trim();
     if (owner) {
@@ -131,8 +168,19 @@ export default function CreateEvent({ onDone, community = '' }) {
 
   return (
     <form onSubmit={submit} className="space-y-5 pb-4">
-      <p className="m-0 text-sm text-navy-soft">Fica publicado de imediato, sem aprovação.</p>
-      {community ? (
+      <p className="m-0 text-sm text-navy-soft">
+        {edit
+          ? 'Se mudares a data, a hora ou o local, quem marcou «Eu vou» recebe um aviso.'
+          : 'Fica publicado de imediato, sem aprovação.'}
+      </p>
+      {edit ? (
+        <div className="space-y-1.5">
+          <p className={`${label} m-0`}>Publicado como</p>
+          <p className={`${field} m-0 flex items-center font-semibold`}>
+            {edit.origin === 'official' ? 'UniPVC' : edit.community?.name || `Eu (${user.displayName})`}
+          </p>
+        </div>
+      ) : community ? (
         <div className="space-y-1.5">
           <p className={`${label} m-0`}>Publicar como</p>
           <p className={`${field} m-0 flex items-center font-semibold`}>
@@ -176,6 +224,7 @@ export default function CreateEvent({ onDone, community = '' }) {
           </div>
         </div>
       )}
+      {!edit && (
       <div className="space-y-1.5">
         <p className={`${label} mb-1.5`}>Fotos (opcional)</p>
         <PhotoPicker
@@ -188,6 +237,7 @@ export default function CreateEvent({ onDone, community = '' }) {
           onCover={setCoverKey}
         />
       </div>
+      )}
       <div className="space-y-1.5">
         <label htmlFor="ce-title" className={label}>Nome</label>
         <input
@@ -290,7 +340,7 @@ export default function CreateEvent({ onDone, community = '' }) {
         </button>
       ) : (
         <button type="submit" disabled={busy || preparing} className={primary}>
-          {busy ? 'A publicar…' : 'Publicar evento'}
+          {edit ? (busy ? 'A guardar…' : 'Guardar alterações') : busy ? 'A publicar…' : 'Publicar evento'}
         </button>
       )}
     </form>
