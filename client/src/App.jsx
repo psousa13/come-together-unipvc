@@ -222,6 +222,7 @@ export default function App() {
         <Feed
           onOpen={openEvent}
           onUser={openUser}
+          onCommunity={openCommunity}
           onCommunities={() => go('Comunidades')}
           reload={ticks['Início'] ?? 0}
         />
