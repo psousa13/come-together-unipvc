@@ -179,6 +179,10 @@ export default function App() {
       setStack((s) => s.filter((x) => x.k !== leaving.k));
       if (leaving.t === 'edit') bump('Perfil');
       if (leaving.t === 'community') bump('Comunidades');
+      if (leaving.t === 'editevent') {
+        const i = stack.findIndex((x) => x.k === leaving.k);
+        if (i > 0) bump(`p${stack[i - 1].k}`);
+      }
     });
   };
   const openUser = (username) => showPage({ t: 'user', username });
@@ -310,6 +314,7 @@ export default function App() {
           onUser={openUser}
           onCommunity={openCommunity}
           onShowMap={showOnMap}
+          onEdit={(event) => showPage({ t: 'editevent', event })}
         />
       );
     }
@@ -319,6 +324,16 @@ export default function App() {
           <BackBar onBack={back} title="Criar evento" />
           <div className="px-5 lg:px-8">
             <CreateEvent community={p.community} onDone={(id) => replacePage({ t: 'event', id })} />
+          </div>
+        </>
+      );
+    }
+    if (p.t === 'editevent') {
+      return (
+        <>
+          <BackBar onBack={back} title="Editar evento" />
+          <div className="px-5 lg:px-8">
+            <CreateEvent edit={p.event} onDone={() => back()} />
           </div>
         </>
       );
@@ -389,10 +404,10 @@ export default function App() {
     );
   };
 
-  const eventPage = page?.t === 'event' || page?.t === 'create';
+  const eventPage = page?.t === 'event' || page?.t === 'create' || page?.t === 'editevent';
   const profilePage = PROFILE_PAGES.includes(page?.t);
   const communityPage = tab === 'Comunidades' && !!page;
-  const formPage = page?.t === 'create' || page?.t === 'edit' || page?.t === 'newcommunity';
+  const formPage = page?.t === 'create' || page?.t === 'edit' || page?.t === 'newcommunity' || page?.t === 'editevent';
   const canRefresh = page
     ? page.t === 'event' || page.t === 'user' || page.t === 'community'
     : tab === 'Eventos' || tab === 'Perfil' || tab === 'Comunidades' || tab === 'Início';

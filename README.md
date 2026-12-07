@@ -74,6 +74,7 @@ Desta forma, a aplicação procura combinar uma identidade visual contemporânea
 11. Mapa por campus (RF24): no separador Eventos, o botão «Mostrar mapa» abre um painel que desliza por cima da lista (a lista fica sempre visível) e «Esconder mapa» recolhe-o; a app lembra-se se o painel ficou aberto. O mapa é real (OpenStreetMap), centrado na escola do utilizador, com botões para cada uma das 6 escolas e para ver todas. A cor do pin indica a origem (oficial, membro ou comunidade) e o cadeado indica os eventos só para membros. Ao criar um evento pode marcar-se o local exato no mapa; sem marcação, o evento aparece no campus da sua escola. O mapa respeita os filtros da lista. Tocar num pin centra o mapa e mostra o evento num cartão (com botão para fechar). Na página de um evento, «Ver no mapa» abre o painel centrado nesse evento e «Como chegar» abre o caminho no Google Maps. O botão «Onde estou» mostra a posição do utilizador (o browser pede autorização; a posição fica só no dispositivo e não é enviada para o servidor).
 12. Avaliações (RF20): depois de um evento terminar, quem marcou «Eu vou» pode dar-lhe de 1 a 5 estrelas, com um comentário opcional (até 500 caracteres), e editar ou apagar a avaliação. A página do evento mostra a média, o número de avaliações e a lista, e as listas de eventos mostram a média. O organizador não avalia o próprio evento.
 13. Feed (RF19): o separador Início tem os filtros «Tudo» (por defeito: eventos novos e avaliações de toda a gente, dentro do que o utilizador pode ver), «Seguidos» (de quem segue e das comunidades que segue ou de que é membro) e «Oficiais» (da UniPVC). Cada evento aparece como uma publicação: quem organiza, a frase «X está a organizar «título»», a foto com a data e «Privado», o local, quantas pessoas vão (com o nome de até 2 pessoas que o utilizador segue), o botão «Eu vou» e partilhar. Cada avaliação mostra @username, escola, o evento, as estrelas (por exemplo 4/5) e o comentário. Só aparecem eventos que ainda não terminaram, carrega 20 de cada vez («Ver mais»), atualiza ao puxar para baixo e quando um evento é criado ou cancelado.
+14. Editar eventos: o organizador vê «Editar evento» na página do evento enquanto este não terminou nem foi cancelado. Abre o formulário de criar já preenchido (nome, descrição, escola, local e marcação no mapa, data e horas, bilhetes e, num evento de comunidade, quem o vê). A comunidade e a origem não mudam, e as fotos continuam em «Gerir fotos». Se a data, a hora ou o local mudarem, quem marcou «Eu vou» recebe uma notificação em tempo real («X alterou a data de «título»», com a nova hora de início, a nova hora de fim ou o novo local), e se a hora de início mudar o lembrete volta a poder ser enviado. Quando um evento é cancelado, quem marcou «Eu vou» recebe também uma notificação, destacada a vermelho.
 
 Todos os requisitos do MVP estão implementados. Ver a tabela de requisitos mais abaixo.
 
@@ -216,12 +217,13 @@ Base: `/api`. Os erros vêm em PT-PT no formato `{ "error": "..." }`. Todas as r
 | `POST /api/events` | Cria evento; com `community` (só administradores dessa comunidade) e `isPrivate` (só membros, apenas em eventos de comunidade) |
 | `GET /api/events/:id` | Detalhe do evento (com `ratingAvg` e `ratingCount`, tal como a lista) |
 | `POST` e `DELETE /api/events/:id/going` | Marca e desmarca «Eu vou» |
-| `POST /api/events/:id/cancel` | Cancela (organizador ou administração) |
+| `PATCH /api/events/:id` | Edita o evento (organizador ou administração), com as mesmas validações de criar; não muda a comunidade nem a origem. Se a data, a hora ou o local mudarem, notifica quem marcou «Eu vou» (tipo `updated`) e devolve `changes` |
+| `POST /api/events/:id/cancel` | Cancela (organizador ou administração) e notifica quem marcou «Eu vou» (tipo `cancelled`) |
 | `GET /api/events/:id/ratings` | Últimas 50 avaliações, a média (`ratingAvg`), o total (`ratingCount`), a do próprio (`mine`) e se pode avaliar (`canRate`, `reason`) |
 | `PUT /api/events/:id/rating` | Cria ou edita a própria avaliação (`stars` inteiro de 1 a 5, `text` até 500). Só depois do fim, só quem marcou «Eu vou», nunca o organizador |
 | `DELETE /api/events/:id/rating` | Apaga a própria avaliação |
 | `GET /api/feed` | Feed (20 itens) de eventos ainda por terminar e de avaliações. `scope`: `all` (por defeito), `following` ou `official`; `before` (data) para a página seguinte. Devolve `items` (eventos com `goingFriends`; avaliações com a escola de quem avaliou), `nextBefore`, `following` e `communities` |
-| `GET /api/notifications` | Últimas 50 notificações do utilizador (tipos `going` e `reminder`) |
+| `GET /api/notifications` | Últimas 50 notificações do utilizador (tipos `going`, `reminder`, `updated` e `cancelled`) |
 | `POST /api/notifications/read-all` | Marca todas como lidas |
 | `POST /api/reports` | Denuncia um evento ou um perfil (`targetType`, `targetId`, `reason`, `details`). Uma denúncia aberta por pessoa e alvo |
 | `GET /api/reports` | Fila de denúncias abertas (só administração) |
@@ -307,19 +309,20 @@ Depois abre-se o PR no GitHub e faz-se o merge. Antes do PR, `npm run build` na 
 8. As rotas de eventos, de denúncias e de comunidades não têm limite de pedidos próprio.
 9. A página de uma comunidade mostra no máximo 50 membros e a lista mostra no máximo 100 comunidades, sem paginação.
 10. Os pedidos para entrar numa comunidade privada não geram notificação: os administradores só os veem quando abrem a página da comunidade.
-11. Um evento de comunidade só pode ser cancelado e gerido (fotos) por quem o criou ou pela administração, e não pelos outros administradores da comunidade.
+11. Um evento de comunidade só pode ser editado, cancelado e gerido (fotos) por quem o criou ou pela administração, e não pelos outros administradores da comunidade.
 12. Quem sai de uma comunidade deixa de ver os eventos privados dela, exceto aqueles em que já marcou «Eu vou».
 13. O mapa usa os mosaicos públicos do OpenStreetMap, que dependem da rede e têm uma política de uso justo (adequada a um projeto académico, não a muito tráfego).
 14. As coordenadas das escolas foram tiradas à mão do Google Maps e ficam em `client/src/campus.js`. Os eventos sem local marcado aparecem todos no ponto da escola (ligeiramente afastados para se poderem tocar).
 15. Só quem marcou «Eu vou» antes do fim pode avaliar: quem foi sem marcar não consegue, porque depois do fim já não é possível marcar «Eu vou». As avaliações não têm fotos nem prazo.
 16. O feed mostra só eventos e avaliações: ainda não há avisos de uma comunidade aos membros e seguidores (sugestão de um stakeholder da Tuna), nem gostos, comentários ou categorias como no protótipo. Não mostra os eventos nem as avaliações do próprio utilizador.
 17. A foto das publicações do feed é a miniatura do evento, por isso pode aparecer com menos qualidade. «Partilhar» partilha a ligação da app e o título, porque ainda não há ligações diretas para cada evento.
+18. Os avisos de alteração e de cancelamento não têm interruptor próprio nas Definições. O aviso de alteração só sai quando mudam a data, a hora ou o local (não o nome nem a descrição). Um evento só pode ser editado até terminar.
 
 ## Uso de IA
 
 O uso de IA neste projeto está registado de forma transparente.
 
-1. **Claude (Anthropic):** Utilizado como ferramenta de apoio ao desenvolvimento, auxiliando na escrita, revisão e organização do código, incluindo os eventos, as notificações em tempo real, os lembretes, as denúncias, o redesenho dos perfis, as comunidades (modelo, API e ecrãs), os eventos de comunidade, seguir comunidades, o mapa, as avaliações, o feed e este documento.
+1. **Claude (Anthropic):** Utilizado como ferramenta de apoio ao desenvolvimento, auxiliando na escrita, revisão e organização do código, incluindo os eventos, as notificações em tempo real, os lembretes, as denúncias, o redesenho dos perfis, as comunidades (modelo, API e ecrãs), os eventos de comunidade, seguir comunidades, o mapa, as avaliações, o feed, a edição de eventos e este documento.
 
 2. **Figma Make:** Utilizado para criar o protótipo visual da aplicação, desenvolvido separadamente do repositório do projeto.
 

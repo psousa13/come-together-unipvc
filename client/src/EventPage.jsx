@@ -66,7 +66,7 @@ function BackButton({ onBack }) {
 
 const topPad = 'pt-[calc(env(safe-area-inset-top)+2rem)] lg:pt-10';
 
-export default function EventPage({ id, onBack, onUser, onCommunity, onShowMap, reload = 0 }) {
+export default function EventPage({ id, onBack, onUser, onCommunity, onShowMap, onEdit, reload = 0 }) {
   const { getToken } = useAuth();
   const [token] = useState(getToken);
   const [res, setRes] = useState({ id: null, event: null, error: '' });
@@ -276,6 +276,16 @@ export default function EventPage({ id, onBack, onUser, onCommunity, onShowMap, 
           </button>
           <p className="m-0 text-center text-xs text-navy-soft">«Eu vou» é só um sinal de interesse, não é uma reserva.</p>
         </div>
+      )}
+      {canEdit && !e.ended && onEdit && (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => onEdit(e)}
+          className={`${btn} border-2 border-navy text-navy`}
+        >
+          <Icon name="edit" size={16} /> Editar evento
+        </button>
       )}
       {e.isMine &&
         !e.cancelled &&
