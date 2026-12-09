@@ -381,10 +381,10 @@ export default function App() {
       if (key === trans.to) cls = `tab-in-${trans.dir}`;
       else if (key === trans.from) cls = `tab-out-${trans.dir}`;
     } else if (trans) {
-      show = key === trans.key || key === underOf(trans.key);
+      show = key === trans.key || key === underOf(trans.key) || key === tab;
       if (key === trans.key) cls = (trans.kind === 'push' ? 'over-in' : 'over-out') + (isUp(key) ? '-up' : '');
     }
-    const dim = show && key !== layer && trans?.kind !== 'tab' && trans?.kind !== 'pop'; return { hidden: !show, cls, dim };
+    const dim = show && key !== layer && (trans?.kind !== 'pop' || stack.length > 1); return { hidden: !show, cls, dim };
   };
   const attach = (key) => (el) => {
     if (el && key === layer) scroller.current = el;
@@ -397,9 +397,9 @@ export default function App() {
         ref={attach(key)}
         data-hidden={s.hidden}
         inert={s.hidden || key !== layer}
-        className={`layer app-content no-scrollbar ${/^p\d+$/.test(key) ? 'sheet-layer' : ''} ${s.dim ? 'dim' : ''} ${isUp(key) ? 'sheet-up' : ''} ${s.cls}`}
+        className={`layer app-content no-scrollbar ${/^p\d+$/.test(key) ? 'sheet-layer' : ''} ${s.dim ? 'dim' : ''} ${isUp(key) ? 'sheet-up' : ''} ${stack[0] && `p${stack[0].k}` === key ? 'sheet-first' : ''} ${s.cls}`}
       >
-        <div className="mx-auto w-full max-w-[480px] lg:max-w-[1280px] lg:pl-[16.5rem]"><div className="lg:mx-auto lg:max-w-[920px]">{children}</div></div>
+        <div className="mx-auto w-full lg:max-w-[1280px] lg:pl-[16.5rem]"><div className="lg:mx-auto lg:max-w-[920px]">{children}</div></div>
       </div>
     );
   };
@@ -413,7 +413,7 @@ export default function App() {
     : tab === 'Eventos' || tab === 'Perfil' || tab === 'Comunidades' || tab === 'Início';
 
   return (
-    <div className="app-shell relative mx-auto flex h-dvh max-w-[480px] flex-col lg:max-w-[1280px] lg:flex-row">
+    <div className="app-shell relative mx-auto flex h-dvh w-full flex-col lg:max-w-[1280px] lg:flex-row">
       <div className="min-h-0 flex-1">
         {NAV.map(([label]) => wrap(label, tabView(label)))}
         {stack.map((p) => wrap(`p${p.k}`, pageView(p)))}

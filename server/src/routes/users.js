@@ -176,6 +176,8 @@ router.get('/:username', async (req, res) => {
   });
 });
 
+router.use('/:username/events', require('./userEvents'));
+
 router.post('/:username/follow', requireOnboarded, async (req, res) => {
   const target = await User.findOne({ username: normalize(req.params.username) });
   if (!target) return res.status(404).json({ error: 'Utilizador não encontrado.' });

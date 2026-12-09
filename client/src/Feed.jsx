@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { api } from './api.js';
 import { useAuth } from './useAuth.js';
 import Avatar from './Avatar.jsx';
@@ -8,12 +8,7 @@ import Notice from './Notice.jsx';
 import Stars from './Stars.jsx';
 import { onEventChange } from './eventsBus.js';
 import { whenShort } from './format.js';
-
-const FILTERS = [
-  ['all', 'Tudo'],
-  ['following', 'Seguidos'],
-  ['official', 'Oficiais'],
-];
+import { Carousel, CommunityCard, MiniEvent, MiniRating, PersonCard } from './FeedCards.jsx';
 
 function ago(at) {
   const s = Math.max(0, (Date.now() - new Date(at).getTime()) / 1000);
@@ -50,18 +45,13 @@ function Skeleton() {
   );
 }
 
-function Chip({ active, onClick, children }) {
+function Why({ reasons }) {
+  if (!reasons || !reasons.length) return null;
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={active}
-      className={`hit h-9 shrink-0 rounded-full px-4 text-sm font-semibold transition ${
-        active ? 'bg-navy text-paper' : 'bg-paper text-navy shadow-sm'
-      }`}
-    >
-      {children}
-    </button>
+    <p className="m-0 flex flex-wrap items-center gap-x-1.5 text-[11px] font-bold uppercase tracking-wider text-coral-deep">
+      <span aria-hidden="true">●</span>
+      <span>{reasons.join(' · ')}</span>
+    </p>
   );
 }
 
@@ -96,10 +86,9 @@ function ShareButton({ title }) {
 
 function Host({ e }) {
   if (e.origin === 'official') return <Avatar user={{ displayName: 'UniPVC' }} size={40} />;
-  if (e.community) return <CommunityBadge name={e.community.name} size={40} />;
+  if (e.community) return <CommunityBadge name={e.community.name} thumb={e.community.thumb} size={40} />;
   return <Avatar user={e.organizer || { displayName: '?' }} size={40} />;
 }
-
 function EventPost({ it, onOpen, onUser, onCommunity }) {
   const { getToken } = useAuth();
   const e = it.event;
@@ -151,7 +140,8 @@ function EventPost({ it, onOpen, onUser, onCommunity }) {
   );
 
   return (
-    <article className="space-y-3 rounded-3xl bg-paper p-4">
+    <article className="lift space-y-3 rounded-3xl bg-paper p-4">
+      <Why reasons={it.reasons} />
       {openHost ? (
         <button type="button" onClick={openHost} className="flex min-h-11 w-full min-w-0 items-center gap-2.5 text-left">
           {head}
@@ -177,9 +167,9 @@ function EventPost({ it, onOpen, onUser, onCommunity }) {
       >
         <div className="relative">
           {e.thumb ? (
-            <img src={e.thumb} alt="" className="h-44 w-full bg-sand-deep object-cover" />
+            <img src={e.thumb} alt="" className="aspect-[16/9] max-h-80 w-full bg-sand-deep object-cover" />
           ) : (
-            <span className="grid h-44 w-full place-items-center bg-sand-deep text-navy-soft">
+            <span className="grid aspect-[16/9] max-h-80 w-full place-items-center bg-sand-deep text-navy-soft">
               <Icon name="cal" size={36} />
             </span>
           )}
@@ -236,13 +226,13 @@ function EventPost({ it, onOpen, onUser, onCommunity }) {
     </article>
   );
 }
-
 function RatingPost({ it, onOpen, onUser }) {
   const { rating: r, event: e } = it;
   const u = r.user;
   const sub = [`@${u.username}`, u.school, ago(it.at)].filter(Boolean).join(' · ');
   return (
-    <article className="space-y-3 rounded-3xl bg-paper p-4">
+    <article className="lift space-y-3 rounded-3xl bg-paper p-4">
+      <Why reasons={it.reasons} />
       <button type="button" onClick={() => onUser(u.username)} className="flex min-h-11 w-full min-w-0 items-center gap-2.5 text-left">
         <Avatar user={u} size={40} />
         <span className="min-w-0">
@@ -279,43 +269,114 @@ function RatingPost({ it, onOpen, onUser }) {
   );
 }
 
-function emptyText(scope, res) {
-  if (scope === 'official') return { title: 'Sem publicações oficiais', text: 'A UniPVC ainda não publicou eventos novos.' };
-  if (scope === 'all') return { title: 'Sem novidades', text: 'Ainda não há eventos novos nem avaliações.' };
-  const alone = res.following === 0 && res.communities === 0;
-  return alone
-    ? { title: 'Ainda não segues ninguém', text: 'Segue pessoas e comunidades para veres aqui os eventos novos e as avaliações delas.' }
-    : { title: 'Sem novidades', text: 'Quem segues ainda não publicou eventos nem avaliações.' };
+function emptyText(res) {
+  return res.following === 0 && res.communities === 0
+    ? { title: 'O teu feed está vazio', text: 'Segue pessoas e comunidades, marca «Eu vou» e avalia eventos para o feed aprender o que gostas.' }
+    : { title: 'Sem novidades', text: 'Não há eventos nem avaliações novos para ti neste momento.' };
 }
 
+const TABS = [
+  ['all', 'Para ti'],
+  ['events', 'Eventos'],
+  ['ratings', 'Avaliações'],
+  ['communities', 'Comunidades'],
+  ['people', 'Pessoas'],
+];
+const TAB_EMPTY = {
+  all: 'Sem novidades por agora.',
+  events: 'Sem eventos para mostrar por agora.',
+  ratings: 'Ainda sem avaliações para mostrar.',
+  communities: 'Sem comunidades para sugerir por agora.',
+  people: 'Sem pessoas para sugerir por agora.',
+};
+const MIN = 2;
+const CAP = 4;
+const KEEP_FULL = 3;
+const GROUPS = [
+  ['friends', 'Quem segues vai'],
+  ['community', 'Das tuas comunidades'],
+  ['week', 'Esta semana'],
+  ['school', 'Na tua escola'],
+];
+
+function buildBlocks(page, gone, index) {
+  const events = page.items.filter((i) => i.type === 'event');
+  const ratings = page.items.filter((i) => i.type === 'rating');
+  const reserved = new Set(events.slice(0, KEEP_FULL).map((i) => i.id));
+  const used = new Set(ratings.map((i) => i.id));
+  const content = [];
+
+  if (ratings.length) content.push({ kind: 'ratings', title: 'Avaliações', items: ratings.slice(0, CAP) });
+  GROUPS.forEach(([tag, title]) => {
+    const list = events.filter((e) => !reserved.has(e.id) && e.tags && e.tags.includes(tag));
+    if (list.length < MIN) return;
+    const picked = list.slice(0, CAP);
+    picked.forEach((i) => used.add(i.id));
+    content.push({ kind: 'events', title, items: picked });
+  });
+
+  const sugg = [];
+  const s = page.suggestions;
+  if (s) {
+    const coms = s.communities.filter((c) => !gone.has(`c:${c.id}`));
+    const people = s.people.filter((p) => !gone.has(`u:${p.username}`));
+    if (coms.length >= MIN) sugg.push({ kind: 'communities', title: 'Comunidades para ti', items: coms.slice(0, CAP) });
+    if (people.length >= MIN) sugg.push({ kind: 'people', title: 'Pessoas que podes conhecer', items: people.slice(0, CAP) });
+  }
+
+  const carousels = [];
+  while (content.length || sugg.length) {
+    if (content.length) carousels.push(content.shift());
+    if (sugg.length) carousels.push(sugg.shift());
+  }
+
+  const fulls = events.filter((i) => !used.has(i.id));
+  const blocks = [];
+  let f = 0;
+  let c = 0;
+  let first = true;
+  while (f < fulls.length || c < carousels.length) {
+    const n = first ? 1 : 2;
+    first = false;
+    for (let k = 0; k < n && f < fulls.length; k++) {
+      const it = fulls[f++];
+      blocks.push({ key: it.id, kind: 'full', it });
+    }
+    if (c < carousels.length) {
+      const car = carousels[c++];
+      blocks.push({ ...car, key: `${index}:${car.kind}:${car.title}` });
+    }
+  }
+  return blocks;
+}
 export default function Feed({ onOpen, onUser, onCommunity, onCommunities, reload }) {
   const { getToken } = useAuth();
   const [token] = useState(getToken);
-  const [scope, setScope] = useState('all');
   const [ping, setPing] = useState(0);
   const [retry, setRetry] = useState(0);
-  const [res, setRes] = useState({ ready: false, items: [], next: null, error: '', following: 0, communities: 0 });
+  const [res, setRes] = useState({ ready: false, pages: [], next: null, error: '', following: 0, communities: 0 });
   const [more, setMore] = useState({ busy: false, error: '' });
+  const [gone, setGone] = useState(() => new Set());
 
   useEffect(() => {
     let live = true;
-    api(`/feed?scope=${scope}`, { token })
+    api('/feed', { token })
       .then((d) =>
         live &&
         setRes({
           ready: true,
-          items: d.items,
-          next: d.nextBefore,
+          pages: [{ items: d.items, suggestions: d.suggestions }],
+          next: d.nextOffset,
           error: '',
           following: d.following,
           communities: d.communities,
         })
       )
-      .catch((err) => live && setRes((r) => ({ ...r, ready: true, error: r.items.length ? '' : err.message })));
+      .catch((err) => live && setRes((r) => ({ ...r, ready: true, error: r.pages.length ? '' : err.message })));
     return () => {
       live = false;
     };
-  }, [token, scope, reload, ping, retry]);
+  }, [token, reload, ping, retry]);
 
   useEffect(
     () =>
@@ -325,27 +386,57 @@ export default function Feed({ onOpen, onUser, onCommunity, onCommunities, reloa
     []
   );
 
-  function pick(s) {
-    if (s === scope) return;
-    setScope(s);
-    setRes({ ready: false, items: [], next: null, error: '', following: 0, communities: 0 });
-    setMore({ busy: false, error: '' });
+  const [tab, setTab] = useState('all');
+  const sugg = res.pages[0]?.suggestions;
+  const blocks = useMemo(() => {
+    if (tab === 'all') return res.pages.flatMap((p, i) => buildBlocks({ ...p, suggestions: null }, gone, i));
+    if (tab === 'events') {
+      return res.pages.flatMap((p) =>
+        p.items.filter((i) => i.type === 'event').map((it) => ({ key: it.id, kind: 'full', it }))
+      );
+    }
+    if (tab === 'ratings') {
+      const items = res.pages.flatMap((p) => p.items.filter((i) => i.type === 'rating'));
+      return items.length ? [{ key: 'ratings', kind: 'ratings', title: 'Avaliações', items }] : [];
+    }
+    if (tab === 'communities') {
+      const items = (sugg?.communities || []).filter((c) => !gone.has(`c:${c.id}`));
+      return items.length ? [{ key: 'communities', kind: 'communities', title: 'Comunidades que podes querer juntar-te', items }] : [];
+    }
+    const items = (sugg?.people || []).filter((p) => !gone.has(`u:${p.username}`));
+    return items.length ? [{ key: 'people', kind: 'people', title: 'Pessoas que podes conhecer', items }] : [];
+  }, [tab, res.pages, gone, sugg]);
+
+  function hide(key) {
+    setGone((g) => new Set(g).add(key));
   }
 
   async function loadMore() {
     if (!res.next || more.busy) return;
     setMore({ busy: true, error: '' });
     try {
-      const d = await api(`/feed?scope=${scope}&before=${encodeURIComponent(res.next)}`, { token });
+      const d = await api(`/feed?offset=${res.next}`, { token });
       setRes((r) => {
-        const seen = new Set(r.items.map((x) => x.id));
-        return { ...r, items: [...r.items, ...d.items.filter((x) => !seen.has(x.id))], next: d.nextBefore };
+        const seen = new Set(r.pages.flatMap((p) => p.items.map((x) => x.id)));
+        const items = d.items.filter((x) => !seen.has(x.id));
+        return { ...r, pages: [...r.pages, { items, suggestions: null }], next: d.nextOffset };
       });
       setMore({ busy: false, error: '' });
     } catch (err) {
       setMore({ busy: false, error: err.message });
     }
   }
+
+  function carousel(b) {
+    if (b.kind === 'events') return b.items.map((it) => <MiniEvent key={it.id} e={it.event} onOpen={onOpen} />);
+    if (b.kind === 'ratings') return b.items.map((it) => <MiniRating key={it.id} it={it} onOpen={onOpen} />);
+    if (b.kind === 'communities') {
+      return b.items.map((c) => <CommunityCard key={c.id} c={c} onOpen={onCommunity} onFollowed={hide} />);
+    }
+    return b.items.map((p) => <PersonCard key={p.username} p={p} onOpen={onUser} onFollowed={hide} />);
+  }
+
+  const total = res.pages.reduce((n, p) => n + p.items.length, 0);
 
   let body;
   if (!res.ready) {
@@ -369,24 +460,30 @@ export default function Feed({ onOpen, onUser, onCommunity, onCommunities, reloa
         onAction={() => setRetry((x) => x + 1)}
       />
     );
-  } else if (res.items.length === 0) {
-    const t = emptyText(scope, res);
-    body = <Notice icon="home" title={t.title} text={t.text} action="Ver comunidades" onAction={onCommunities} />;
   } else {
+    const t = emptyText(res);
     body = (
       <>
-        <ul className="m-0 list-none space-y-3 p-0">
-          {res.items.map((it) => (
-            <li key={it.id}>
-              {it.type === 'event' ? (
-                <EventPost it={it} onOpen={onOpen} onUser={onUser} onCommunity={onCommunity} />
+        {total === 0 && <Notice icon="home" title={t.title} text={t.text} action="Ver comunidades" onAction={onCommunities} />}
+        {total > 0 && blocks.length === 0 && (
+          <p className="m-0 rounded-2xl bg-sand/70 p-4 text-center text-sm text-navy-soft">{TAB_EMPTY[tab]}</p>
+        )}
+        <ul key={tab} className="m-0 list-none space-y-4 p-0">
+          {blocks.map((b, n) => (
+            <li key={b.key} className="feed-in" style={{ animationDelay: (Math.min(n, 6) * 60) + 'ms' }}>
+              {b.kind === 'full' ? (
+                b.it.type === 'event' ? (
+                  <EventPost it={b.it} onOpen={onOpen} onUser={onUser} onCommunity={onCommunity} />
+                ) : (
+                  <RatingPost it={b.it} onOpen={onOpen} onUser={onUser} />
+                )
               ) : (
-                <RatingPost it={it} onOpen={onOpen} onUser={onUser} />
+                <Carousel title={b.title}>{carousel(b)}</Carousel>
               )}
             </li>
           ))}
         </ul>
-        {res.next && (
+        {res.next && !["communities", "people"].includes(tab) && (
           <button
             type="button"
             disabled={more.busy}
@@ -407,12 +504,26 @@ export default function Feed({ onOpen, onUser, onCommunity, onCommunities, reloa
 
   return (
     <div className="space-y-4">
-      <div className="no-scrollbar flex gap-2 overflow-x-auto px-5 lg:px-8" role="group" aria-label="Filtrar publicações">
-        {FILTERS.map(([k, label]) => (
-          <Chip key={k} active={scope === k} onClick={() => pick(k)}>
-            {label}
-          </Chip>
-        ))}
+      <div className="px-5 [container-type:inline-size] lg:px-8">
+        <div
+          role="group"
+          aria-label="Secções do feed"
+          className="grid grid-cols-5 gap-[1.2cqw] py-1"
+        >
+          {TABS.map(([k, name]) => (
+            <button
+              key={k}
+              type="button"
+              aria-pressed={tab === k}
+              onClick={() => setTab(k)}
+              style={{ fontSize: 'max(10px, min(15px, 3.3cqw))' }} className={`hit min-w-0 truncate rounded-full px-1 py-2 text-center font-semibold transition active:scale-95 ${
+                tab === k ? 'bg-navy text-paper' : 'border border-line text-navy'
+              }`}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
       </div>
       <div className="space-y-4 px-5 lg:px-8">{body}</div>
     </div>

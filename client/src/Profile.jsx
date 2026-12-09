@@ -5,6 +5,7 @@ import Avatar from './Avatar.jsx';
 import Icon from './Icon.jsx';
 import Notice from './Notice.jsx';
 import ReportButton from './ReportButton.jsx';
+import ProfileEvents from './ProfileEvents.jsx';
 
 function ProfileSkeleton() {
   return (
@@ -20,7 +21,7 @@ function ProfileSkeleton() {
   );
 }
 
-export default function Profile({ username, onOpen, onFind, reload = 0, onChange }) {
+export default function Profile({ username, onOpen, onEvent, onFind, reload = 0, onChange }) {
   const { getToken } = useAuth();
   const [profile, setProfile] = useState(null);
   const [error, setError] = useState('');
@@ -128,6 +129,10 @@ export default function Profile({ username, onOpen, onFind, reload = 0, onChange
 
       
 
+      <div hidden={Boolean(list)}>
+        <ProfileEvents username={profile.username} isMe={profile.isMe} onEvent={onEvent} reload={reload} />
+      </div>
+
       {list && (
         <ul className="m-0 list-none space-y-2 p-0">
           {list.users.length === 0 && (
@@ -140,7 +145,7 @@ export default function Profile({ username, onOpen, onFind, reload = 0, onChange
               <button
                 type="button"
                 onClick={() => onOpen(u.username)}
-                className="flex w-full items-center gap-3 rounded-3xl bg-paper p-3 text-left"
+                className="lift flex w-full items-center gap-3 rounded-3xl bg-paper p-3 text-left"
               >
                 <Avatar user={u} size={40} />
                 <span className="min-w-0 flex-1">

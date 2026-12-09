@@ -8,6 +8,10 @@ const router = express.Router();
 router.use(requireAuth);
 
 const ID_RE = /^[a-f\d]{24}$/i;
+const IMAGE_RE = /^data:image\/(jpeg|png|webp);base64,[a-z0-9+/]+={0,2}$/i;
+const AVATAR_MAX = 60000;
+const THUMB_MAX = 15000;
+const isImage = (value, max) => typeof value === 'string' && value.length <= max && IMAGE_RE.test(value);
 
 const wrap = (fn) => (req, res) =>
   fn(req, res).catch((err) => {
@@ -37,6 +41,7 @@ function toJson(c, me) {
     name: c.name,
     description: c.description,
     isPrivate: c.isPrivate,
+    thumb: c.thumb || '',
     membersCount: c.members.length,
     isMember: has(c.members, me._id),
     isAdmin: has(c.admins, me._id),
@@ -46,12 +51,14 @@ function toJson(c, me) {
   };
 }
 
-async function load(req, res) {
+async function load(req, res, select = '') {
   if (!ID_RE.test(req.params.id)) {
     notFound(res);
     return null;
   }
-  const c = await Community.findById(req.params.id).lean();
+  const q = Community.findById(req.params.id);
+  if (select) q.select(select);
+  const c = await q.lean();
   if (!c) notFound(res);
   return c;
 }
@@ -59,6 +66,15 @@ async function load(req, res) {
 async function reply(res, id, me) {
   const c = await Community.findById(id).lean();
   res.json({ community: toJson(c, me) });
+}
+
+function readAvatar(b) {
+  if (b.avatar === undefined && b.thumb === undefined) return {};
+  if (b.avatar === null) return { set: { avatar: '', thumb: '' } };
+  if (!isImage(b.avatar, AVATAR_MAX) || !isImage(b.thumb, THUMB_MAX)) {
+    return { error: 'Foto inválida ou demasiado grande.' };
+  }
+  return { set: { avatar: b.avatar, thumb: b.thumb } };
 }
 
 function needMember(me, res) {
@@ -116,6 +132,8 @@ router.post(
     const name = cleanName(b.name);
     if (name.length < 3 || name.length > 40) return bad(res, 'O nome deve ter entre 3 e 40 caracteres.');
     const description = typeof b.description === 'string' ? b.description.trim() : '';
+    const photo = readAvatar(b);
+    if (photo.error) return bad(res, photo.error);
     if (description.length > 80) return bad(res, 'A descrição pode ter no máximo 80 caracteres.');
     const nameKey = name.toLowerCase();
     if (await Community.exists({ nameKey })) {
@@ -126,6 +144,7 @@ router.post(
       nameKey,
       description,
       isPrivate: b.isPrivate === true,
+      ...photo.set,
       createdBy: me._id,
       admins: [me._id],
       members: [me._id],
@@ -138,14 +157,14 @@ router.get(
   '/:id',
   wrap(async (req, res) => {
     const me = req.user;
-    const c = await load(req, res);
+    const c = await load(req, res, '+avatar');
     if (!c) return;
     const manage = canManageCommunity(me, c);
     const canSee = !c.isPrivate || has(c.members, me._id) || manage;
     const members = canSee ? await people(c.members.slice(0, 50), c.admins) : [];
     const requests = manage ? await people(c.requests.slice(0, 50), c.admins) : [];
     const followersCount = await User.countDocuments({ followedCommunities: c._id });
-    res.json({ community: { ...toJson(c, me), canManage: manage, members, requests, followersCount } });
+    res.json({ community: { ...toJson(c, me), avatar: c.avatar || '', canManage: manage, members, requests, followersCount } });
   })
 );
 router.patch(
@@ -177,6 +196,9 @@ router.patch(
       if (typeof b.isPrivate !== 'boolean') return bad(res, 'Privacidade inválida.');
       set.isPrivate = b.isPrivate;
     }
+    const photo = readAvatar(b);
+    if (photo.error) return bad(res, photo.error);
+    Object.assign(set, photo.set);
     const update = { $set: set };
     if (set.isPrivate === false && c.requests.length) {
       update.$addToSet = { members: { $each: c.requests } };

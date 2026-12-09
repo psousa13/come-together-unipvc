@@ -185,7 +185,7 @@ export default function CommunityPage({ id, onBack, onUser, onEvent, onCreateEve
         ) : (
           <div className="space-y-3">
             <div className="flex items-center gap-4">
-              <CommunityBadge name={c.name} size={72} />
+              <CommunityBadge name={c.name} thumb={c.avatar} size={72} />
               <div className="min-w-0 flex-1">
                 <h1 className="m-0 break-words font-display text-[28px] font-bold leading-[1.05]">{c.name}</h1>
                 <div className="mt-2 flex flex-wrap gap-2 text-[10px] font-bold uppercase tracking-wider">
