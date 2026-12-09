@@ -1,6 +1,16 @@
 const TONES = ['bg-navy', 'bg-coral-deep', 'bg-navy-soft', 'bg-ruby'];
 
-export default function CommunityBadge({ name, size = 56 }) {
+export default function CommunityBadge({ name, thumb, size = 56 }) {
+  if (thumb) {
+    return (
+      <img
+        src={thumb}
+        alt=""
+        className="shrink-0 rounded-2xl bg-sand-deep object-cover"
+        style={{ width: size, height: size }}
+      />
+    );
+  }
   const sum = [...name].reduce((a, ch) => a + ch.charCodeAt(0), 0);
   const letters = name
     .split(' ')

@@ -151,7 +151,7 @@ export default function EventPage({ id, onBack, onUser, onCommunity, onShowMap, 
               onClick={() => onCommunity(e.community.id)}
               className="hit flex min-w-0 items-center gap-2 text-xs font-semibold"
             >
-              <CommunityBadge name={e.community.name} size={22} />
+              <CommunityBadge name={e.community.name} thumb={e.community.thumb} size={22} />
               <span className="truncate">{e.community.name}</span>
             </button>
           </div>

@@ -90,7 +90,10 @@ function toJson(e, me) {
     organizer: org
       ? { username: org.username || null, displayName: org.displayName || '', avatar: org.avatar }
       : null,
-    community: e.community && e.community._id ? { id: String(e.community._id), name: e.community.name } : null,
+    community:
+      e.community && e.community._id
+        ? { id: String(e.community._id), name: e.community.name, thumb: e.community.thumb || '' }
+        : null,
     isMine: org ? String(org._id) === meId : false,
     attendeesCount: e.attendees.length,
     isGoing: e.attendees.some((a) => String(a) === meId),
@@ -196,7 +199,7 @@ router.get(
       .skip((page - 1) * limit)
       .limit(limit)
       .populate('organizer', 'username displayName')
-      .populate('community', 'name')
+      .populate('community', 'name thumb')
       .lean();
 
     const sums = await ratingSummaries(events.map((e) => e._id));
@@ -251,7 +254,7 @@ router.post(
     });
     const event = await Event.findById(created._id)
       .populate('organizer', 'username displayName avatar')
-      .populate('community', 'name')
+      .populate('community', 'name thumb')
       .lean();
     emitAll('event:changed', { type: 'created', id: String(created._id) });
     res.status(201).json({ event: { ...toJson(event, me), photos: [], coverPhoto: null } });
@@ -266,7 +269,7 @@ router.get(
     const e = await Event.findOne({ $and: [{ _id: req.params.id }, await visibleTo(me)] })
       .select('+photos')
       .populate('organizer', 'username displayName avatar')
-      .populate('community', 'name')
+      .populate('community', 'name thumb')
       .lean();
     if (!e) return res.status(404).json({ error: 'Evento não encontrado.' });
 
@@ -396,7 +399,7 @@ router.patch(
 
     const event = await Event.findById(e._id)
       .populate('organizer', 'username displayName avatar')
-      .populate('community', 'name')
+      .populate('community', 'name thumb')
       .lean();
     res.json({ event: toJson(event, me), changes });
   })
@@ -589,3 +592,5 @@ module.exports = router;
 module.exports.visibleTo = visibleTo;
 module.exports.toJson = toJson;
 module.exports.parseDate = parseDate;
+module.exports.ratingSummaries = ratingSummaries;
+module.exports.NO_RATINGS = NO_RATINGS;

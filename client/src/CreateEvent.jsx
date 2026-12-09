@@ -235,6 +235,7 @@ export default function CreateEvent({ onDone, community = '', edit = null }) {
           onAdd={(photo) => setPhotos((list) => [...list, { ...photo, key: `${Date.now()}-${Math.random()}` }])}
           onRemove={(key) => setPhotos((list) => list.filter((p) => p.key !== key))}
           onCover={setCoverKey}
+          onReplace={(key, photo) => setPhotos((list) => list.map((p) => (p.key === key ? { ...photo, key } : p)))}
         />
       </div>
       )}

@@ -1,10 +1,13 @@
 const express = require('express');
+const { Types } = require('mongoose');
 const Event = require('../models/Event');
 const Rating = require('../models/Rating');
 const User = require('../models/User');
 const Community = require('../models/Community');
 const { requireAuth } = require('../middleware/auth');
-const { visibleTo, toJson, parseDate } = require('./events');
+const { visibleTo, toJson } = require('./events');
+const { buildAffinity, scoreEvent, scoreRating, rerank } = require('../ranking');
+const { suggest } = require('../suggestions');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -15,73 +18,194 @@ const wrap = (fn) => (req, res) =>
     res.status(500).json({ error: 'Erro interno.' });
   });
 
-const LIMIT = 20;
-const SCOPES = ['all', 'following', 'official'];
+const PAGE = 20;
+const MAX_OFFSET = 200;
+const EVENT_POOL = 200;
+const RATING_POOL = 100;
+const RATING_DAYS = 45;
+const HISTORY = 60;
+const DEFAULT_MEAN = 3.8;
 
+const ids = (list) => list.map(String);
+
+async function loadContext(me, now) {
+  const following = new Set(ids(me.following || []));
+  const member = ids(await Community.find({ members: me._id }).distinct('_id'));
+  const followed = ids(me.followedCommunities || []);
+  const communities = new Set([...member, ...followed]);
+  const followedOnly = new Set(followed.filter((c) => !member.includes(c)));
+
+  const attended = await Event.find({ attendees: me._id, endsAt: { $lt: new Date(now) } })
+    .sort({ endsAt: -1 })
+    .limit(HISTORY)
+    .select('school community organizer origin')
+    .lean();
+  const mine = await Rating.find({ user: me._id }).sort({ createdAt: -1 }).limit(HISTORY).lean();
+  const stars = {};
+  mine.forEach((r) => {
+    stars[String(r.event)] = r.stars;
+  });
+  const missing = ids(mine.map((r) => r.event)).filter((id) => !attended.some((a) => String(a._id) === id));
+  const extra = missing.length
+    ? await Event.find({ _id: { $in: missing } })
+        .select('school community organizer origin')
+        .lean()
+    : [];
+  const history = [...attended, ...extra].map((e) => ({
+    school: e.school,
+    community: e.community ? String(e.community) : '',
+    organizer: String(e.organizer),
+    origin: e.origin,
+    stars: stars[String(e._id)] || 0,
+  }));
+
+  const overall = await Rating.aggregate([{ $group: { _id: null, avg: { $avg: '$stars' } } }]);
+  const globalMean = overall.length ? overall[0].avg : DEFAULT_MEAN;
+
+  return {
+    now,
+    seed: `${me._id}:${new Date(now).toISOString().slice(0, 10)}`,
+    school: me.school || '',
+    following,
+    communities,
+    followedOnly,
+    affinity: buildAffinity(history),
+    globalMean,
+    reputation: {},
+  };
+}
+async function loadReputation(organizers) {
+  const list = [...new Set(organizers.map(String))];
+  const out = {};
+  list.forEach((id) => {
+    out[id] = { followers: 0, ratingSum: 0, ratingCount: 0 };
+  });
+  if (!list.length) return out;
+
+  const objectIds = list.map((id) => new Types.ObjectId(id));
+  const followers = await User.aggregate([
+    { $match: { following: { $in: objectIds } } },
+    { $unwind: '$following' },
+    { $match: { following: { $in: objectIds } } },
+    { $group: { _id: '$following', n: { $sum: 1 } } },
+  ]);
+  followers.forEach((f) => {
+    out[String(f._id)].followers = f.n;
+  });
+
+  const owned = await Event.find({ organizer: { $in: list } })
+    .select('organizer')
+    .lean();
+  const owner = {};
+  owned.forEach((e) => {
+    owner[String(e._id)] = String(e.organizer);
+  });
+  const sums = await Rating.aggregate([
+    { $match: { event: { $in: owned.map((e) => e._id) } } },
+    { $group: { _id: '$event', sum: { $sum: '$stars' }, n: { $sum: 1 } } },
+  ]);
+  sums.forEach((s) => {
+    const org = owner[String(s._id)];
+    if (org && out[org]) {
+      out[org].ratingSum += s.sum;
+      out[org].ratingCount += s.n;
+    }
+  });
+  return out;
+}
 router.get(
   '/',
   wrap(async (req, res) => {
     const me = req.user;
-    const scope = req.query.scope === undefined ? 'all' : req.query.scope;
-    if (!SCOPES.includes(scope)) return res.status(400).json({ error: 'Filtro inválido.' });
-    let before = new Date();
-    if (req.query.before !== undefined) {
-      before = parseDate(req.query.before);
-      if (!before) return res.status(400).json({ error: 'Data "before" inválida.' });
+    const now = Date.now();
+    let offset = 0;
+    if (req.query.offset !== undefined) {
+      offset = Number(req.query.offset);
+      if (!Number.isInteger(offset) || offset < 0 || offset > MAX_OFFSET) {
+        return res.status(400).json({ error: 'Posição inválida.' });
+      }
     }
 
-    const people = me.following || [];
-    const member = await Community.find({ members: me._id }).distinct('_id');
-    const communities = [...member, ...(me.followedCommunities || [])];
+    const ctx = await loadContext(me, now);
     const visible = await visibleTo(me);
 
-    // Anúncios: só eventos que ainda não terminaram, nunca os do próprio.
-    const eventAnd = [
-      visible,
-      { cancelled: false },
-      { endsAt: { $gte: new Date() } },
-      { createdAt: { $lt: before } },
-      { organizer: { $ne: me._id } },
-    ];
-    // Avaliações: de outras pessoas, sobre eventos que o utilizador pode ver.
-    const ratingAnd = [{ createdAt: { $lt: before } }, { user: { $ne: me._id } }];
-
-    if (scope === 'following') {
-      eventAnd.push({ $or: [{ organizer: { $in: people } }, { community: { $in: communities } }] });
-      ratingAnd.push({ user: { $in: people } });
-    } else if (scope === 'official') {
-      eventAnd.push({ origin: 'official' });
-      const official = await Event.find({ origin: 'official' }).distinct('_id');
-      ratingAnd.push({ event: { $in: official } });
-    }
-
-    const events = await Event.find({ $and: eventAnd })
-      .sort({ createdAt: -1 })
-      .limit(LIMIT)
+    const events = await Event.find({
+      $and: [visible, { cancelled: false }, { endsAt: { $gte: new Date(now) } }, { organizer: { $ne: me._id } }],
+    })
+      .sort({ startsAt: 1 })
+      .limit(EVENT_POOL)
       .populate('organizer', 'username displayName avatar')
-      .populate('community', 'name')
+      .populate('community', 'name thumb')
       .lean();
 
-    const ratings = await Rating.find({ $and: ratingAnd })
+    const since = new Date(now - RATING_DAYS * 24 * 3600 * 1000);
+    const ratings = await Rating.find({ createdAt: { $gte: since }, user: { $ne: me._id } })
       .sort({ createdAt: -1 })
-      .limit(LIMIT)
+      .limit(RATING_POOL)
       .populate('user', 'username displayName avatar school')
       .lean();
 
-    const ids = ratings.map((r) => r.event);
-    const rated = await Event.find({ $and: [{ _id: { $in: ids } }, visible, { cancelled: false }] })
-      .select('title startsAt school thumb coverPhoto location')
+    const rated = await Event.find({
+      $and: [{ _id: { $in: ratings.map((r) => r.event) } }, visible, { cancelled: false }],
+    })
+      .select('title startsAt school thumb coverPhoto location organizer community')
       .lean();
     const byId = {};
     rated.forEach((e) => {
       byId[String(e._id)] = e;
     });
 
-    // Até 2 pessoas que o utilizador segue e que vão a cada evento («Ana, Rui e mais 3 vão»).
-    const followSet = new Set(people.map(String));
-    const friendIds = {};
+    ctx.reputation = await loadReputation(
+      [...events.map((e) => e.organizer && e.organizer._id), ...rated.map((e) => e.organizer)].filter(Boolean)
+    );
+
+    const candidates = [];
     events.forEach((e) => {
-      friendIds[String(e._id)] = e.attendees.map(String).filter((a) => followSet.has(a)).slice(0, 2);
+      const going = ids(e.attendees || []);
+      const friendsGoing = going.filter((a) => ctx.following.has(a)).length;
+      const flat = {
+        id: String(e._id),
+        organizerId: e.organizer && e.organizer._id,
+        communityId: e.community && e.community._id,
+        school: e.school,
+        origin: e.origin,
+        startsAt: e.startsAt,
+        attendeesCount: going.length,
+        friendsGoing,
+        isGoing: going.includes(String(me._id)),
+      };
+      if (!flat.organizerId) return;
+      const s = scoreEvent(flat, ctx);
+      candidates.push({ ...s, kind: 'event', doc: e, going });
+    });
+    ratings.forEach((r) => {
+      const e = byId[String(r.event)];
+      if (!e || !r.user || !r.user.username) return;
+      const s = scoreRating(
+        {
+          id: String(r._id),
+          authorId: r.user._id,
+          authorSchool: r.user.school,
+          organizerId: e.organizer,
+          communityId: e.community,
+          eventSchool: e.school,
+          stars: r.stars,
+          text: r.text,
+          createdAt: r.createdAt,
+        },
+        ctx
+      );
+      candidates.push({ ...s, kind: 'rating', doc: r, event: e });
+    });
+
+    const ranked = rerank(candidates);
+    const slice = ranked.slice(offset, offset + PAGE);
+
+    const friendIds = {};
+    slice.forEach((c) => {
+      if (c.kind === 'event') {
+        friendIds[String(c.doc._id)] = c.going.filter((a) => ctx.following.has(a)).slice(0, 2);
+      }
     });
     const friendDocs = await User.find({ _id: { $in: [...new Set(Object.values(friendIds).flat())] } })
       .select('displayName username')
@@ -91,55 +215,57 @@ router.get(
       names[String(u._id)] = u.displayName || u.username;
     });
 
-    const items = [
-      ...events.map((e) => ({
-        type: 'event',
-        id: `e${e._id}`,
-        at: e.createdAt,
-        event: {
-          ...toJson(e, me),
-          goingFriends: friendIds[String(e._id)].map((id) => names[id]).filter(Boolean),
+    const items = slice.map((c) => {
+      if (c.kind === 'event') {
+        const e = c.doc;
+        return {
+          type: 'event',
+          id: `e${e._id}`,
+          at: e.createdAt,
+          reasons: c.reasons,
+          tags: c.tags,
+          event: {
+            ...toJson(e, me),
+            goingFriends: friendIds[String(e._id)].map((id) => names[id]).filter(Boolean),
+          },
+        };
+      }
+      const r = c.doc;
+      const e = c.event;
+      return {
+        type: 'rating',
+        id: `r${r._id}`,
+        at: r.createdAt,
+        reasons: c.reasons,
+        rating: {
+          stars: r.stars,
+          text: r.text,
+          user: {
+            username: r.user.username,
+            displayName: r.user.displayName || '',
+            avatar: r.user.avatar,
+            school: r.user.school || '',
+          },
         },
-      })),
-      ...ratings
-        .filter((r) => byId[String(r.event)] && r.user && r.user.username)
-        .map((r) => {
-          const e = byId[String(r.event)];
-          return {
-            type: 'rating',
-            id: `r${r._id}`,
-            at: r.createdAt,
-            rating: {
-              stars: r.stars,
-              text: r.text,
-              user: {
-                username: r.user.username,
-                displayName: r.user.displayName || '',
-                avatar: r.user.avatar,
-                school: r.user.school || '',
-              },
-            },
-            event: {
-              id: String(e._id),
-              title: e.title,
-              startsAt: e.startsAt,
-              school: e.school,
-              place: (e.location && e.location.name) || '',
-              thumb: (e.coverPhoto && e.thumb) || '',
-            },
-          };
-        }),
-    ]
-      .sort((a, b) => new Date(b.at) - new Date(a.at))
-      .slice(0, LIMIT);
+        event: {
+          id: String(e._id),
+          title: e.title,
+          startsAt: e.startsAt,
+          school: e.school,
+          place: (e.location && e.location.name) || '',
+          thumb: (e.coverPhoto && e.thumb) || '',
+        },
+      };
+    });
 
-    const more = events.length === LIMIT || ratings.length === LIMIT || items.length === LIMIT;
+    const suggestions = offset === 0 ? await suggest(me, ctx) : null;
+    const end = offset + PAGE;
     res.json({
       items,
-      scope,
-      following: people.length,
-      communities: communities.length,
-      nextBefore: more && items.length ? items[items.length - 1].at : null,
+      suggestions,
+      following: ctx.following.size,
+      communities: ctx.communities.size,
+      nextOffset: end < ranked.length && end <= MAX_OFFSET ? end : null,
     });
   })
 );

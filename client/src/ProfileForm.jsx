@@ -4,7 +4,8 @@ import { useAuth } from './useAuth.js';
 import Avatar from './Avatar.jsx';
 import Dropdown from './Dropdown.jsx';
 import Icon from './Icon.jsx';
-import { resizeImage } from './image.js';
+import ImageCropper from './ImageCropper.jsx';
+import { avatarFromCrop } from './image.js';
 import { COURSES, MEMBER_TYPES, SCHOOLS, SCHOOL_NAMES } from './schools.js';
 import { field, label, primary } from './ui.js';
 
@@ -29,6 +30,7 @@ export default function ProfileForm({ onDone, onCancel }) {
   const [hint, setHint] = useState({ text: '', tone: '' });
   const [busy, setBusy] = useState(false);
   const fileRef = useRef(null);
+  const [cropSource, setCropSource] = useState(null);
 
   const base = memberType !== 'Staff' ? COURSES[school] : undefined;
   const courses = base && course && !base.includes(course) ? [course, ...base] : base;
@@ -58,7 +60,7 @@ export default function ProfileForm({ onDone, onCancel }) {
     e.target.value = '';
     if (!file) return;
     try {
-      setAvatar(await resizeImage(file));
+      setCropSource(file);
       setError('');
     } catch (err) {
       setError(err.message);
@@ -96,6 +98,20 @@ export default function ProfileForm({ onDone, onCancel }) {
 
   return (
     <form onSubmit={submit} className="space-y-5 pb-4">
+      {cropSource && (
+        <ImageCropper
+          source={cropSource}
+          ratio={1}
+          round
+          title="Foto de perfil"
+          onCancel={() => setCropSource(null)}
+          onConfirm={(img, view) => {
+            setAvatar(avatarFromCrop(img, view));
+            setCropSource(null);
+            setError('');
+          }}
+        />
+      )}
       <div>
         <p className={`${label} mb-1.5`}>Foto</p>
         <div className="flex items-center gap-3">
@@ -114,6 +130,15 @@ export default function ProfileForm({ onDone, onCancel }) {
               className="h-11 rounded-full border-0 bg-transparent px-2 text-sm font-bold text-navy-soft"
             >
               Remover
+            </button>
+          )}
+          {avatar && (
+            <button
+              type="button"
+              onClick={() => setCropSource(avatar)}
+              className="h-11 rounded-full border-0 bg-transparent px-2 text-sm font-bold text-navy-soft"
+            >
+              Ajustar
             </button>
           )}
           <input ref={fileRef} type="file" accept="image/*" hidden onChange={pickImage} />

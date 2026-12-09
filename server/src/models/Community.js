@@ -10,6 +10,8 @@ const communitySchema = new Schema(
     admins: [{ type: Schema.Types.ObjectId, ref: 'User' }],
     members: [{ type: Schema.Types.ObjectId, ref: 'User' }],
     requests: [{ type: Schema.Types.ObjectId, ref: 'User' }],
+    avatar: { type: String, default: '', select: false },
+    thumb: { type: String, default: '' },
   },
   { timestamps: true }
 );

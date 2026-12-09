@@ -37,7 +37,7 @@ export default function EventRow({ e, onOpen }) {
         if (ev.key === 'Enter' && ev.target === ev.currentTarget) onOpen(e.id);
       }}
       tabIndex={0}
-      className="flex cursor-pointer gap-3 rounded-3xl bg-paper p-2.5 pr-3 outline-none transition focus-visible:ring-2 focus-visible:ring-coral-deep"
+      className="lift flex cursor-pointer gap-3 rounded-3xl bg-paper p-2.5 pr-3 outline-none transition focus-visible:ring-2 focus-visible:ring-coral-deep"
     >
       {e.thumb ? (
         <img src={e.thumb} alt="" className="h-[104px] w-[104px] shrink-0 rounded-2xl bg-sand-deep object-cover shadow-[0_6px_14px_-4px_rgba(10,25,60,0.35),0_1px_3px_rgba(10,25,60,0.2)]" />
@@ -49,7 +49,7 @@ export default function EventRow({ e, onOpen }) {
       <div className="flex min-w-0 flex-1 flex-col items-start overflow-hidden py-1">
         <span className="flex max-w-full items-center gap-2 text-xs font-semibold">
           {e.community ? (
-            <CommunityBadge name={e.community.name} size={22} />
+            <CommunityBadge name={e.community.name} thumb={e.community.thumb} size={22} />
           ) : (
             <Avatar user={{ displayName: host }} size={22} />
           )}

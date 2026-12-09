@@ -37,9 +37,9 @@ function CommunityRow({ c, onOpen }) {
     <button
       type="button"
       onClick={() => onOpen(c.id)}
-      className="flex w-full items-center gap-3 rounded-3xl bg-paper p-3 text-left outline-none transition focus-visible:ring-2 focus-visible:ring-coral-deep"
+      className="lift flex w-full items-center gap-3 rounded-3xl bg-paper p-3 text-left outline-none transition focus-visible:ring-2 focus-visible:ring-coral-deep"
     >
-      <CommunityBadge name={c.name} />
+      <CommunityBadge name={c.name} thumb={c.thumb} />
       <span className="min-w-0 flex-1">
         <span className="block truncate font-display text-[17px] font-bold leading-tight">{c.name}</span>
         {c.description && <span className="mt-0.5 line-clamp-2 block text-xs text-navy-soft">{c.description}</span>}
