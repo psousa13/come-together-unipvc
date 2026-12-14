@@ -346,7 +346,7 @@ Depois abre-se o PR no GitHub e faz-se o merge. Antes do PR, `npm run build` na 
 
 O uso de IA neste projeto está registado de forma transparente.
 
-**Claude (Anthropic):** Utilizado como apoio ao desenvolvimento, nomeadamente na implementação, revisão e organização do código e das funcionalidades da plataforma.
+1. **Claude (Anthropic):** Utilizado como apoio ao desenvolvimento, nomeadamente na implementação, revisão e organização do código e das funcionalidades da plataforma.
 
 2. **Figma Make:** Utilizado para criar o protótipo visual da aplicação, desenvolvido separadamente do repositório do projeto.
 
