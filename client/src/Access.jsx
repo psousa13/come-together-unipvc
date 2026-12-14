@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from './api.js';
 import { useAuth } from './useAuth.js';
+import { useNavyChrome } from './useNavyChrome.js';
 import Avatar from './Avatar.jsx';
 import Dropdown from './Dropdown.jsx';
 import Icon from './Icon.jsx';
@@ -62,6 +63,7 @@ function Screen({ step, onBack, footer, children }) {
 }
 
 function Splash({ onStart }) {
+  useNavyChrome();
   const delay = (ms) => ({ animationDelay: `${ms}ms`, animationFillMode: 'backwards' });
   return (
     <div className="relative flex min-h-dvh flex-col overflow-hidden bg-navy text-paper">
