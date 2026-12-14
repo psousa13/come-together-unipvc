@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useNavyChrome } from './useNavyChrome.js';
 
 const HEALTH = `${import.meta.env.VITE_API_URL}/api/health`;
 
@@ -11,6 +12,7 @@ const isUp = () =>
 export default function WakeUp({ onReady, failed }) {
   const [stage, setStage] = useState('hidden');
   const [attempt, setAttempt] = useState(0);
+  useNavyChrome();
   const view = failed ? 'failed' : stage;
 
   useEffect(() => {
